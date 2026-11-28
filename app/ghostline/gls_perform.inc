@@ -28,6 +28,16 @@ static int8_t frame_scope[SCOPE_W];
 static unsigned big_kind, perf_primed;
 static uint32_t big_until;
 
+/* Note names keep their flats: "Eb" draws E and a flat sign (glyph 1),
+ * not the capital B the font would make of it. */
+static void flats(char *dst, const char *src, unsigned size)
+{
+    unsigned i = 0;
+    for (; src[i] && i + 1 < size; ++i)
+        dst[i] = src[i] == 'b' && i && src[i - 1] >= 'A' && src[i - 1] <= 'G' ? '\x01' : src[i];
+    dst[i] = 0;
+}
+
 /* Width-centred text. */
 static void centred(unsigned y, const char *s, unsigned scale, uint16_t color)
 {
@@ -45,7 +55,7 @@ static __attribute__((noinline)) void perform_capture(void)
     perf.strum = (uint8_t)gls_strum_level(); perf.spread = (uint8_t)gls_spread_level();
     perf.octave = (int8_t)octave;
     perf.sounding = (uint8_t)gls_chord_sounding();
-    strncpy(perf.chord, gls_chord_text(), sizeof perf.chord - 1U);
+    flats(perf.chord, gls_chord_text(), sizeof perf.chord);
     perf.program = frame_views[GLS_T_CHORDS].program;
     perf.alg = frame_patch[134] & 31U;
     for (unsigned i = 0; i < 10; ++i) {
@@ -88,7 +98,7 @@ static void big_value(unsigned kind, char label[16], char value[12], unsigned *l
     value[0] = 0;
     switch (kind) {
     case BIG_MODE:   strcpy(label, "MODE"); strcpy(value, gls_mode_name(perf.mode)); break;
-    case BIG_KEY:    strcpy(label, "KEY"); strcpy(value, gls_pc_name(perf.key)); break;
+    case BIG_KEY:    strcpy(label, "KEY"); flats(value, gls_pc_name(perf.key), 12); break;
     case BIG_HAUNT:  strcpy(label, "HAUNT"); percent(value, perf.haunt, GLS_HAUNT_MAX); *level = perf.haunt * 255U / GLS_HAUNT_MAX; break;
     case BIG_BIRDS:  strcpy(label, "OISEAUX"); percent(value, perf.birds, GLS_BIRDS_MAX); *level = perf.birds * 255U / GLS_BIRDS_MAX; break;
     case BIG_STRUM:  strcpy(label, "STRUM MS"); decimal(value, perf.strum, 1); *level = perf.strum * 255U / 150U; break;
@@ -105,7 +115,8 @@ static __attribute__((noinline)) void perform_draw(void)
         cache->header_cache = sig;
         paint_fill(0, 0, 240, 29, BACK);
         text(8, 7, gls_mode_name(perf.mode), 2, gls_mode_gamelan(perf.mode) ? AMBER : VIOLET, BACK);
-        const char *k = gls_pc_name(perf.key);
+        char k[4];
+        flats(k, gls_pc_name(perf.key), sizeof k);
         text(232U - 12U * (unsigned)strlen(k), 7, k, 2, TEXT, BACK);
         text(196U - 12U * (unsigned)strlen(k), 14, "KEY", 1, DIM, BACK);
     }

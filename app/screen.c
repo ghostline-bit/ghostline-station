@@ -78,7 +78,8 @@ static const uint8_t punctuation[][6] = {
     {64,0x32,0x49,0x79,0x41,0x3e}, {91,0,0x7f,0x41,0x41,0},
     {92,1,6,0x18,0x60,0}, {93,0,0x41,0x41,0x7f,0}, {94,4,2,1,2,4},
     {95,0x40,0x40,0x40,0x40,0x40}, {96,0,1,2,4,0}, {123,0,8,0x36,0x41,0},
-    {124,0,0,0x7f,0,0}, {125,0,0x41,0x36,8,0}, {126,8,4,8,0x10,8}
+    {124,0,0,0x7f,0,0}, {125,0,0x41,0x36,8,0}, {126,8,4,8,0x10,8},
+    {1,0,0x7f,0x48,0x30,0} /* GHOSTLINE: flat sign */
 };
 static void text(unsigned x, unsigned y, const char *s, unsigned scale, uint16_t color,
                  uint16_t background)
@@ -2687,7 +2688,12 @@ void groove_screen_control(void)
         encoder_active(controls.encoders) || (master_changed && now - boot_started >= 150U))) {
         boot_active = 0;
         input_changed = 1;
-        /* GHOSTLINE: three DX7 tracks (bass, chords, melody) and the drums. */
+    }
+    /* GHOSTLINE: the perform screen plays three DX7 tracks (bass, chords,
+     * melody) and the drums; set that up once, on its first frame. */
+    static unsigned layout_checked;
+    if (!boot_active && page == OVERVIEW && !layout_checked) {
+        layout_checked = 1;
         if (groove_source_type(GLS_T_BASS) != GROOVE_DX7 || groove_source_type(GLS_T_CHORDS) != GROOVE_DX7 ||
             groove_source_type(GLS_T_MELODY) != GROOVE_DX7)
             (void)gls_four_track_setup();

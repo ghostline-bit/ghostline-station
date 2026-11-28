@@ -3,9 +3,40 @@
 Custom firmware layer for the M-VAVE FM-1, built on M-VAVE's official open firmware **fm1_open V14** (GPL-3.0).
 You can't play a wrong note on it, and every step of every sequence stays in harmony with the others.
 
+## Version 2: a perform instrument
+
+There is no sequencer any more. The FM-1 boots on the ghost picture (fade in, fade out, any key skips it) and lands on one screen, made to be played:
+
+```
+ MESSIAEN 3                 KEY C      mode (gamelan modes in amber) and key
+            E♭*                         the chord, large (dim once released)
+  ∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿∿         oscilloscope of the output
+ ALG 05  GHOST VOX            033       algorithm, voice name, program
+ HAUNT   OISEAUX   STRUM   SPREAD       what K1..K4 hold
+```
+
+Turn any control and its value fills the centre of the screen for 1.4 s; ALGO and PRESETS show the DX7 algorithm diagram for 2.2 s.
+
+| Control | Perform screen |
+|---|---|
+| SELECT | Mode: the 7 church modes, Messiaen 2 to 7, pelog, slendro (starts on Messiaen 3) |
+| ALGORITHM | DX7 algorithm of chords and melody, levels rebalanced so every algorithm sounds |
+| PRESETS | DX7 voice of chords and melody (1 to 32 built in, 33 to 128 from the user banks) |
+| K1 | HAUNT: cavern reverb, delay and slow drift, back to the dry sound at 0 |
+| K2 | OISEAUX: Messiaen-style bird calls answer the melody keys, in the mode, an octave up (trills, cascades, repeated calls, arpeggios). Higher = more often and longer |
+| K3 | STRUM, 0 to 150 ms |
+| K4 | SPREAD: close, open, wide (starts wide) |
+| OCT- / OCT+ | Melody octave |
+| HOME | Project list (HOME again returns); HOME + PLAY still stops every note |
+| EDIT, FX, ENV, LFO, SCL | The original DX7 and effect editors, on the chords track |
+
+REC, PLAY and SEQ do nothing: the sequencer pages, step editing and the lock's conform pass are compiled out (`GLS_SEQUENCER 0` in `gls_station.h`). The chord keyboard below is always on, so no key can play a wrong note. At the first perform frame, if tracks 1 to 3 are not DX7, Ghostline sets up the bass / chords / melody / drums layout.
+
+The sampler bank for v2, **GHOSTLINE TEMPLE**, is synthesized by `tools/ghostline/temple_samples.c` (GONG AGENG, KEMPUL, SARON, BONANG, TEMPLE BOWL, TAIKO, DJEMBE, LOG DRUM; 14.7 s). Load the WAVs in the workbench (Projects & sounds, 8-slot sample bank).
+
 ## What it does
 
-### 1. Chord keyboard (HOME + SCL toggles it)
+### 1. Chord keyboard (always on in v2)
 
 | Keys | Role |
 |---|---|
@@ -101,7 +132,12 @@ patches/screen.c.patch           hooks: toggles, keyboard, knobs, notice line, s
 patches/midi_router.c.patch      external MIDI quantize
 patches/project.c.patch          key detection + lock after project load/import
 tests/test_gls.c                 desktop tests for the engine
-tools/ghostline/make_intro.swift boot picture converter (not compiled: see section 4)
+app/ghostline/gls_perform.inc    v2 perform screen (included by screen.c)
+app/ghostline/gls_scope.h        oscilloscope tap on the audio output
+app/ghostline/gls_intro.[ch]     boot picture: run-length rows, palette fade
+tools/ghostline/make_intro.swift boot picture converter (writes gls_intro_image.c)
+tools/ghostline/temple_samples.c GHOSTLINE TEMPLE sample bank generator
+tests/test_intro.c               boot picture decoder tests
 tests/test_modes.c               desktop tests for Messiaen 4-7, pelog, slendro
 tools/ghostline/film_bank.c      GHOSTLINE FILM bank generator + audition renderer
 tools/ghostline/ghostline_film.syx  FILM bank (32 DX7 voices)
