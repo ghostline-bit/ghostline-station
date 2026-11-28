@@ -38,14 +38,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Cache JieLi toolchain
-        uses: actions/cache@v4
+      # Restore and save separately, so a verified toolchain is cached even
+      # when the firmware build after it fails.
+      - name: Restore JieLi toolchain
+        id: jl-cache
+        uses: actions/cache/restore@v4
         with:
           path: C:\jl
           key: jieli-toolchain-2.5.3
 
-      - name: Cache WASI SDK
-        uses: actions/cache@v4
+      - name: Restore WASI SDK
+        id: wasi-cache
+        uses: actions/cache/restore@v4
         with:
           path: build/tools
           key: wasi-sdk-27.0-x86_64-windows
@@ -54,6 +58,7 @@ jobs:
         run: .github/scripts/install-jieli.ps1
 
       - name: Verify clang.exe SHA-256
+        id: verify
         run: |
           $clang = Join-Path $env:JL_HOME 'pi32\bin\clang.exe'
           $hash = (Get-FileHash -LiteralPath $clang -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -61,6 +66,14 @@ jobs:
           if ($hash -cne $env:CLANG_SHA256) { throw "clang.exe SHA-256 mismatch (expected $env:CLANG_SHA256)" }
           "FM1_PI32_TOOLCHAIN=$(Join-Path $env:JL_HOME 'pi32')" >> $env:GITHUB_ENV
           "FM1_SOURCE_URL=https://github.com/${{ github.repository }}/archive/${{ github.sha }}.zip" >> $env:GITHUB_ENV
+          "ok=true" >> $env:GITHUB_OUTPUT
+
+      - name: Save JieLi toolchain
+        if: steps.verify.outputs.ok == 'true' && steps.jl-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: C:\jl
+          key: jieli-toolchain-2.5.3
 
       # From cmd, as on a Windows desktop: build.bat starts Windows PowerShell
       # 5.1, which cannot load its own modules (Get-FileHash) when it inherits
@@ -75,6 +88,26 @@ jobs:
           set RC=%ERRORLEVEL%
           type logs\build.log
           exit /b %RC%
+
+      - name: Save WASI SDK
+        if: always() && steps.wasi-cache.outputs.cache-hit != 'true' && hashFiles('build/tools/wasi-sdk-27.0-x86_64-windows/bin/clang.exe') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: build/tools
+          key: wasi-sdk-27.0-x86_64-windows
+
+      - name: Image size
+        if: always()
+        shell: pwsh
+        run: |
+          $r = 'build/dx7/firmware-report.json'
+          if (Test-Path $r) {
+            $bytes = (Get-Content $r -Raw | ConvertFrom-Json).app_image_bytes
+            $limit = 0xff000 - 536576 - 4096 - 32768 - 0x4000 - 0x120 - 383 - 64   # sdk/Package.cs layout check
+            $line = "App image: $bytes bytes, layout limit $limit, margin $($limit - $bytes)"
+            Write-Host $line
+            "### $line" >> $env:GITHUB_STEP_SUMMARY
+          }
 
       - name: Upload firmware
         uses: actions/upload-artifact@v4
