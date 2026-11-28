@@ -112,6 +112,8 @@ if (!$found) {
     if ($type -in @('inno', 'unknown')) {
         Log 'Silent install did not produce pi32; extracting with innoextract'
         choco install innoextract -y --no-progress | Out-Null
+        New-Item -ItemType Directory -Force "$extract\inno" | Out-Null   # innoextract does not create it
+        Log "  $(& innoextract.exe --version | Select-Object -First 1)"
         & innoextract.exe --silent --extract --output-dir "$extract\inno" $installer
         Log "  innoextract exit $LASTEXITCODE"
         $found = Find-Pi32 @("$extract\inno")
