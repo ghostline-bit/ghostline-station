@@ -57,6 +57,17 @@ Optimizations:
 - **Chord shapes are reused.** The firmware stores chords in a 16-slot table of shapes. Voice leading favors shapes already in use, so a long session doesn't run out of slots: in tests, 400 random chords fit in 12 slots.
 - **Light on the hardware.** No heap in the audio path, no floating point, all scale tables in flash. Measured with an x86 build, so treat these as estimates: about 11 KB of code and 704 bytes of RAM. Every stack frame is under 400 bytes, against the build's 2560-byte limit. The conform pass borrows about 6 KB temporarily, in the control task only.
 
+### 4. Boot intro
+
+At power-on the screen shows the Ghostline portrait with the title, fades it in (0.4 s), holds it, then fades to black (2.2 to 3 s) before the instrument pages appear. Any key, button or encoder skips it; control and audio run normally underneath, as with the original logo.
+
+The picture is a 16-colour palette image in flash (28.8 KB, 4 bits per pixel). The fade only rescales the 16 palette entries, and each 16-row band is decoded straight from flash into the existing LCD band buffer, so the intro uses no extra RAM. To change the picture (any size, it is cropped square), on a Mac:
+
+```
+swiftc -O tools/ghostline/make_intro.swift -o /tmp/make_intro
+/tmp/make_intro tools/ghostline/intro.png 4 app/ghostline/gls_intro_image.c preview.png
+```
+
 ## Files
 
 ```
@@ -66,6 +77,10 @@ patches/screen.c.patch           hooks: toggles, keyboard, knobs, notice line, s
 patches/midi_router.c.patch      external MIDI quantize
 patches/project.c.patch          key detection + lock after project load/import
 tests/test_gls.c                 desktop tests for the engine
+app/ghostline/gls_intro.[ch]     boot intro: fade curve, palette fade, band decoder
+app/ghostline/gls_intro_image.c  generated 240x240 16-colour picture
+tools/ghostline/                 make_intro.swift converter and the source picture
+tests/test_intro.c               desktop tests for the intro
 ```
 
 ## Build
