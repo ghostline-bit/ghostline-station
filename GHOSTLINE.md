@@ -19,9 +19,15 @@ You can't play a wrong note on it, and every step of every sequence stays in har
 | A#4 / C#5 | Key down / key up |
 | D#5 / F#5 | Previous / next mode |
 
-Modes: major, minor, dorian, phrygian, lydian, mixolydian, harmonic minor, Messiaen mode 2, Messiaen mode 3.
+Modes (15): major, minor, dorian, phrygian, lydian, mixolydian, harmonic minor; Messiaen's modes of limited transposition 2, 3, 4, 5, 6 and 7; and two Javanese gamelan scales, **pelog** and **slendro**.
 
-Knobs (overview page, keyboard mode on): **K1** voicing spread (close, open, wide), **K2** strum time (0 to 150 ms), **K3** brightness (filter on T2 and T3), **K4** Martenot vibrato depth on T3.
+- **Messiaen 4 to 7** have 6 to 10 notes. Chords are still stacked from the scale (degrees 1, 3, 5), so the denser modes give clusters, which is the point.
+- **Gamelan, really retuned.** Pelog (about 0 120 270 540 670 785 950 cents) is played on the phrygian keys and slendro (five steps of about 240 cents) on C D F G Bb. In these two modes Ghostline sets the FM-1's per-track microtuning on T1 to T3 so the instrument sounds the gamelan intervals, following the key. Leaving the mode puts 12-TET back; a loaded project keeps its own tuning. The drums on T4 are never retuned.
+- Slendro has 5 notes, so chord keys 6 and 7 play I and II again (voice leading places them), and the 9 melody keys cover nearly two octaves.
+
+Knobs (overview page, keyboard mode on): **K1** voicing spread (close, open, wide), **K2** strum time (0 to 150 ms), **K3** brightness (filter on T2 and T3), **K4** Martenot vibrato depth on T3, **ALGO = HAUNT**.
+
+**HAUNT** (0 to 100 %, shown on the notice line) pushes the scene into a haunted, cavernous space with the built-in effects only: reverb time to its longest, effect return and reverb sends up (bass less, to keep the low end clear), delay feedback up to about 0.57 and delay sends on chords and melody, plus a slow pitch drift (triangle LFO) on the DX7 chord and melody tracks. Everything is interpolated from the sound as it was when HAUNT left 0, and turning it back to 0 restores those exact settings. Loading a project resets HAUNT to 0 and keeps the project's own settings. Outside keyboard mode, ALGO keeps its normal job.
 
 Built-in voice leading: each new chord picks the inversion that moves the fewest semitones from the last one. That makes C minor, i-VI-III-VII sound smooth, with one or two voices moving per change.
 

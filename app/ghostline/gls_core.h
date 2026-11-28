@@ -12,10 +12,15 @@
 
 enum { GLS_MAX_NOTES = 6, GLS_HARP_NOTES = 8, GLS_SHAPES = 16, GLS_MELODY_KEYS = 9 };
 
-/* Modes. The last two are Messiaen modes of limited transposition. */
+/* Modes. From GLS_MESSIAEN_2 on, the "colour" modes: Messiaen's modes of
+ * limited transposition 2..7, then two Javanese gamelan scales. Pelog and
+ * slendro are played on the nearest 12-TET keys and retuned in cents
+ * (gls_gamelan_cents) so the instrument sounds the gamelan intervals. */
 enum gls_mode {
     GLS_MAJOR, GLS_MINOR, GLS_DORIAN, GLS_PHRYGIAN, GLS_LYDIAN,
     GLS_MIXOLYDIAN, GLS_HARMONIC_MINOR, GLS_MESSIAEN_2, GLS_MESSIAEN_3,
+    GLS_MESSIAEN_4, GLS_MESSIAEN_5, GLS_MESSIAEN_6, GLS_MESSIAEN_7,
+    GLS_PELOG, GLS_SLENDRO,
     GLS_MODES
 };
 
@@ -54,7 +59,12 @@ struct gls_state {
 void gls_init(struct gls_state *s);
 const uint8_t *gls_scale(unsigned mode, unsigned *length);
 const char *gls_mode_name(unsigned mode);
+const char *gls_mode_short(unsigned mode);   /* at most 6 chars, for the status line */
 const char *gls_pc_name(unsigned pc);
+/* Gamelan retuning: cents to add to pitch class `pc` (0..11, absolute) for
+ * `mode` in `key`. Zero for every 12-TET mode and every non-scale note. */
+int gls_gamelan_cents(unsigned mode, unsigned key, unsigned pc);
+static inline unsigned gls_mode_gamelan(unsigned mode) { return mode == GLS_PELOG || mode == GLS_SLENDRO; }
 
 /* Scale degree (0 = tonic, may exceed the scale length) to MIDI, placed in
  * the octave that starts at the C at or below `octave_c`. */

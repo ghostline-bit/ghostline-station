@@ -37,6 +37,13 @@ static uint32_t on_bits[GLS_PITCHED][4];        /* which notes we have turned on
 static char last_name[12];
 static unsigned status_dirty = 1;
 
+/* Gamelan tuning: 1 while Ghostline owns the T1..T3 tuning tables. */
+static unsigned tuned;
+/* HAUNT macro (ALGO knob in keyboard mode): 0 = the sound as it was. */
+static unsigned haunt, haunt_dirty, haunt_saved;
+static uint8_t haunt_fx[4], haunt_send[GLS_PITCHED][2], haunt_lfo[2][5];
+static void apply_tuning(void);
+
 /* Lock */
 static int8_t snap_delta[12];
 static uint8_t midi_held[GLS_PITCHED][128];     /* output note + 1, 0 = none */
@@ -51,6 +58,23 @@ static void refresh_tables(void)
     gls_snap_table(&st, d);
     memcpy(snap_delta, d, sizeof d);           /* 12 single-byte stores: safe for the MIDI path */
     status_dirty = 1;
+    apply_tuning();
+}
+
+/* Pelog and slendro retune T1..T3 in cents; any other mode puts back
+ * 12-TET, but only on tables Ghostline itself tuned. */
+static void apply_tuning(void)
+{
+    unsigned gamelan = gls_mode_gamelan(st.mode);
+    if (!gamelan && !tuned) return;
+    for (unsigned t = 0; t < GLS_PITCHED; ++t) {
+        struct groove_tuning table;
+        groove_tuning_get(t, &table);
+        for (unsigned pc = 0; pc < 12; ++pc)
+            table.main[pc] = (int8_t)gls_gamelan_cents(st.mode, st.key, pc);
+        (void)groove_tuning_set(t, &table);
+    }
+    tuned = gamelan;
 }
 
 void gls_station_init(gls_post_fn p)
@@ -409,6 +433,11 @@ static int conform_now(int detect)
 void gls_station_project_loaded(void)
 {
     conform_pending = 2;                       /* 2 = detect the key first */
+    /* The loaded project owns its tuning and effects now: forget what
+     * gamelan and HAUNT would otherwise restore over it. */
+    tuned = 0;
+    if (haunt) haunt_dirty = 1;                /* shows "HAUNT OFF" */
+    haunt = haunt_saved = 0;
 }
 
 void gls_station_tick(uint32_t now)
@@ -441,6 +470,84 @@ static void send_set(unsigned track, unsigned reverb)
     groove_sends_get(track, sends);
     if (reverb != sends[0]) groove_sends_edit(track, 0, (int)reverb - (int)sends[0]);
 }
+
+/* ---- HAUNT ---------------------------------------------------------------------
+ * One knob towards a haunted, cavernous scene, using only the built-in effects:
+ * reverb time, return and sends up, delay feedback and sends up, and a slow
+ * pitch drift on the DX7 chords and melody. Every value is interpolated from
+ * the sound as it was when HAUNT left zero, and HAUNT 0 puts all of it back. */
+static const uint8_t lfo_param[5] = {DX_LFO_WAVE, DX_LFO_SPEED, DX_LFO_DELAY, DX_LFO_PMD, DX_LFO_PMS};
+
+static int lerp(unsigned from, unsigned to)
+{
+    return (int)from + ((int)to - (int)from) * (int)haunt / (int)GLS_HAUNT_MAX;
+}
+
+static void effect_set(unsigned parameter, int value)
+{
+    uint8_t now[4];
+    groove_effects_get(now);
+    if (value != now[parameter]) groove_effects_edit(parameter, value - (int)now[parameter]);
+}
+
+static void sends_set(unsigned track, unsigned parameter, int value)
+{
+    uint8_t now[2];
+    groove_sends_get(track, now);
+    if (value != now[parameter]) groove_sends_edit(track, parameter, value - (int)now[parameter]);
+}
+
+static void haunt_snapshot(void)
+{
+    uint8_t patch[156];
+    struct groove_fm_controls controls;
+    groove_effects_get(haunt_fx);
+    for (unsigned t = 0; t < GLS_PITCHED; ++t) groove_sends_get(t, haunt_send[t]);
+    for (unsigned i = 0; i < 2; ++i) {
+        if (groove_fm_copy(GLS_T_CHORDS + i, patch, &controls)) { memset(haunt_lfo[i], 0xff, 5); continue; }
+        for (unsigned p = 0; p < 5; ++p) haunt_lfo[i][p] = patch[lfo_param[p]];
+    }
+    haunt_saved = 1;
+}
+
+static void haunt_apply(void)
+{
+    if (!haunt && !haunt_saved) return;
+    if (!haunt_saved) haunt_snapshot();
+    const uint8_t *fx = haunt_fx;
+    effect_set(0, lerp(fx[0], 127));                         /* reverb time: longest */
+    effect_set(2, lerp(fx[2], fx[2] > 90 ? fx[2] : 90));     /* delay feedback ~0.57 */
+    effect_set(3, lerp(fx[3], fx[3] > 110 ? fx[3] : 110));   /* effect return       */
+    for (unsigned t = 0; t < GLS_PITCHED; ++t) {
+        if (groove_track_role(t) == GROOVE_TRACK_OFF) continue;
+        sends_set(t, 0, lerp(haunt_send[t][0], t == GLS_T_BASS ? 9 : 15));
+        if (t != GLS_T_BASS) sends_set(t, 1, lerp(haunt_send[t][1], 10));
+    }
+    for (unsigned i = 0; i < 2; ++i) {
+        const uint8_t *l = haunt_lfo[i];
+        if (l[0] == 0xff) continue;                          /* not a DX7 at snapshot */
+        unsigned track = GLS_T_CHORDS + i, drift = haunt != 0;
+        fm_set(track, DX_LFO_WAVE, drift && !l[3] ? 0U : l[0]);   /* triangle if no vibrato yet */
+        fm_set(track, DX_LFO_SPEED, (unsigned)lerp(l[1], 8));     /* slow */
+        fm_set(track, DX_LFO_DELAY, (unsigned)lerp(l[2], 0));
+        fm_set(track, DX_LFO_PMD, (unsigned)lerp(l[3], 45));
+        fm_set(track, DX_LFO_PMS, drift && l[4] < 3 ? 3U : l[4]);
+    }
+    if (!haunt) haunt_saved = 0;                             /* back to the original */
+}
+
+void gls_haunt_turn(int delta)
+{
+    if (!delta) return;
+    int v = (int)haunt + delta;
+    v = v < 0 ? 0 : v > (int)GLS_HAUNT_MAX ? (int)GLS_HAUNT_MAX : v;
+    if ((unsigned)v == haunt) return;
+    haunt = (unsigned)v;
+    haunt_apply();
+    haunt_dirty = 1;
+}
+
+unsigned gls_haunt_level(void) { return haunt; }
 
 int gls_four_track_setup(void)
 {
@@ -476,13 +583,22 @@ int gls_four_track_setup(void)
 int gls_status(char out[24])
 {
     static const char *const level[GLS_LOCKS] = {"FREE", "SCALE", "CHORD"};
-    if (!status_dirty) return 0;
-    status_dirty = 0;
-    const char *k = gls_pc_name(st.key), *m = gls_mode_name(st.mode);
+    if (!status_dirty && !haunt_dirty) return 0;
     size_t n = 0;
     #define PUT(str) do { const char *p_ = (str); while (*p_ && n < 23) out[n++] = *p_++; } while (0)
-    PUT(k); PUT(" ");
-    if (st.mode >= GLS_MESSIAEN_2) PUT(st.mode == GLS_MESSIAEN_2 ? "MESS2" : "MESS3"); else PUT(m);
+    if (haunt_dirty) {                         /* HAUNT knob feedback wins for one notice */
+        haunt_dirty = 0;
+        char pct[5];
+        unsigned v = haunt * 100U / GLS_HAUNT_MAX, i = 0;
+        if (v >= 100) pct[i++] = '1';
+        if (v >= 10) pct[i++] = (char)('0' + (v / 10U) % 10U);
+        pct[i++] = (char)('0' + v % 10U); pct[i++] = '%'; pct[i] = 0;
+        PUT(haunt ? "HAUNT " : "HAUNT OFF"); if (haunt) PUT(pct);
+        out[n] = 0;
+        return 1;
+    }
+    status_dirty = 0;
+    PUT(gls_pc_name(st.key)); PUT(" "); PUT(gls_mode_short(st.mode));
     if (keys_on && last_name[0]) { PUT(" "); PUT(last_name); }
     PUT(" "); PUT(latched && keys_on ? "LATCH" : level[lock]);
     #undef PUT

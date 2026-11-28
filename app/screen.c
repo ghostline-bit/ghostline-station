@@ -2593,6 +2593,7 @@ void groove_screen_control(void)
      * the chord keyboard (spread, strum, brightness, vibrato). */
     if (gls_keys_active() && page == OVERVIEW) {
         for (unsigned i = 0; i < 4; ++i) { gls_knob[i] += controls.encoders[2 + i]; controls.encoders[2 + i] = 0; }
+        gls_haunt_turn(controls.encoders[1]);  /* ALGO knob = HAUNT */
         controls.encoders[1] = 0;
     }
     gls_station_tick(now);

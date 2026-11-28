@@ -13,14 +13,41 @@ static const uint8_t scale_mixo[]   = {0, 2, 4, 5, 7, 9, 10};
 static const uint8_t scale_harm[]   = {0, 2, 3, 5, 7, 8, 11};
 static const uint8_t scale_mess2[]  = {0, 1, 3, 4, 6, 7, 9, 10};
 static const uint8_t scale_mess3[]  = {0, 2, 3, 4, 6, 7, 8, 10, 11};
+static const uint8_t scale_mess4[]  = {0, 1, 2, 5, 6, 7, 8, 11};
+static const uint8_t scale_mess5[]  = {0, 1, 5, 6, 7, 11};
+static const uint8_t scale_mess6[]  = {0, 2, 4, 5, 6, 8, 10, 11};
+static const uint8_t scale_mess7[]  = {0, 1, 2, 3, 5, 6, 7, 8, 9, 11};
+/* Gamelan on the nearest keys. Pelog (Javanese, approx. 0 120 270 540 670
+ * 785 950 cents) sits on the phrygian keys; slendro (five near-equal steps
+ * of about 240 cents) on C D F G Bb. */
+static const uint8_t scale_pelog[]  = {0, 1, 3, 5, 7, 8, 10};
+static const uint8_t scale_slendro[] = {0, 2, 5, 7, 10};
+/* Cents to add per scale degree to reach the gamelan pitch. */
+static const int8_t cents_pelog[]   = {0, 20, -30, 40, -30, -15, -50};
+static const int8_t cents_slendro[] = {0, 40, -20, 20, -40};
 
-static const struct { const uint8_t *s; uint8_t n; const char *name; } modes[GLS_MODES] = {
-    {scale_major, 7, "MAJOR"},      {scale_minor, 7, "MINOR"},
-    {scale_dorian, 7, "DORIAN"},    {scale_phryg, 7, "PHRYGIAN"},
-    {scale_lydian, 7, "LYDIAN"},    {scale_mixo, 7, "MIXOLYDIAN"},
-    {scale_harm, 7, "HARM MINOR"},  {scale_mess2, 8, "MESSIAEN 2"},
-    {scale_mess3, 9, "MESSIAEN 3"},
+static const struct { const uint8_t *s; uint8_t n; const char *name, *abbr; } modes[GLS_MODES] = {
+    {scale_major, 7, "MAJOR", "MAJOR"},          {scale_minor, 7, "MINOR", "MINOR"},
+    {scale_dorian, 7, "DORIAN", "DORIAN"},       {scale_phryg, 7, "PHRYGIAN", "PHRYG"},
+    {scale_lydian, 7, "LYDIAN", "LYDIAN"},       {scale_mixo, 7, "MIXOLYDIAN", "MIXO"},
+    {scale_harm, 7, "HARM MINOR", "HMIN"},       {scale_mess2, 8, "MESSIAEN 2", "MESS2"},
+    {scale_mess3, 9, "MESSIAEN 3", "MESS3"},     {scale_mess4, 8, "MESSIAEN 4", "MESS4"},
+    {scale_mess5, 6, "MESSIAEN 5", "MESS5"},     {scale_mess6, 8, "MESSIAEN 6", "MESS6"},
+    {scale_mess7, 10, "MESSIAEN 7", "MESS7"},    {scale_pelog, 7, "PELOG", "PELOG"},
+    {scale_slendro, 5, "SLENDRO", "SLNDRO"},
 };
+_Static_assert(sizeof scale_pelog == sizeof cents_pelog, "pelog cents");
+_Static_assert(sizeof scale_slendro == sizeof cents_slendro, "slendro cents");
+
+int gls_gamelan_cents(unsigned mode, unsigned key, unsigned pc)
+{
+    const int8_t *cents = mode == GLS_PELOG ? cents_pelog : mode == GLS_SLENDRO ? cents_slendro : 0;
+    if (!cents) return 0;
+    unsigned off = (pc + 12U - key % 12U) % 12U;
+    for (unsigned i = 0; i < modes[mode].n; ++i)
+        if (modes[mode].s[i] == off) return cents[i];
+    return 0;
+}
 
 static const char *const pc_names[12] = {
     "C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"
@@ -33,6 +60,7 @@ const uint8_t *gls_scale(unsigned mode, unsigned *length)
     return modes[mode].s;
 }
 const char *gls_mode_name(unsigned mode) { return modes[mode < GLS_MODES ? mode : 0].name; }
+const char *gls_mode_short(unsigned mode) { return modes[mode < GLS_MODES ? mode : 0].abbr; }
 const char *gls_pc_name(unsigned pc) { return pc_names[pc % 12U]; }
 
 void gls_init(struct gls_state *s)

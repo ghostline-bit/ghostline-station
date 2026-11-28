@@ -60,6 +60,15 @@ void gls_station_midi_filter(uint8_t *m, size_t n);
  * project's key, then conforms it if the lock is on. */
 void gls_station_project_loaded(void);
 
+/* ---- HAUNT: ALGO knob on the overview while keyboard mode is on ----------
+ * 0..GLS_HAUNT_MAX. Raises reverb time/return/sends, delay feedback/sends and
+ * a slow pitch drift on the DX7 chord and melody tracks, interpolated from
+ * the sound as it was; turning back to 0 restores it. A project load resets
+ * HAUNT to 0 and keeps the loaded project's own settings. */
+#define GLS_HAUNT_MAX 16U
+void gls_haunt_turn(int delta);
+unsigned gls_haunt_level(void);
+
 /* ---- Key, mode and layout ------------------------------------------------ */
 void gls_set_key(unsigned key, unsigned mode); /* conforms when locked */
 int gls_four_track_setup(void);                /* 0, or first firmware error */
