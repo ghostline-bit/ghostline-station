@@ -70,7 +70,7 @@ struct voice {
     uint16_t hold_ms;                 /* audition: key held this long              */
 };
 
-static const struct voice bank[32] = {
+static const struct voice film[] = {
     /* ---- Gamelan ---------------------------------------------------------- */
     {"SARON     ", 5, 0, 1, 24, PEG_FLAT, LFO_OMBAK, {  /* metallophone; OP5 beats against OP1 (ombak) */
         OP(E_STRIKE, FLAT, 2, 1, 3, 99, 1, 0, 7),  OP(E_MSTRIKE, TAME, 2, 0, 3, 70, 3, 50, 7),
@@ -221,10 +221,191 @@ static const struct voice bank[32] = {
         OP(ENV(25, 20, 15, 30, 99, 92, 90, 0), FLAT, 0, 0, 0, 92, 13, 0, 7)}, 60, 4000},
 };
 
-/* Carriers per algorithm (bit n = OP n+1), the standard DX7 table. */
-static const uint8_t carriers[32] = {
+/* Carriers per algorithm (bit n = OP n+1), the standard DX7 table; matches
+ * gls_dx7_carriers and the engine's routing (see tests/test_algo.c). */
+static const uint8_t gls_carriers_local[32] = {
     0x05, 0x05, 0x09, 0x09, 0x15, 0x15, 0x05, 0x05, 0x05, 0x09, 0x09, 0x05, 0x05, 0x05, 0x05, 0x01,
     0x01, 0x01, 0x19, 0x0b, 0x1b, 0x1d, 0x1b, 0x1f, 0x1f, 0x0b, 0x0b, 0x25, 0x17, 0x27, 0x1f, 0x3f};
+#define carriers gls_carriers_local
+
+/* ==== NATURE ===================================================================
+ * Forest, water, insects, birds and weather, made the FM way: OP6 in full
+ * self-feedback is a noise source, square LFOs pulse insects and frogs,
+ * sample-and-hold LFOs scatter rain and leaves, pitch envelopes make calls. */
+#define NOISE(env, ol, fc)   {env, FLAT, 0, 0, 0, ol, 0, fc, 0, 7}       /* not via OP: env is already expanded */
+#define AIRY(env, ol, fc, d) {env, FLAT, 0, 3, 0, ol, 0, fc, 0, d}       /* noise carrier, AM by the LFO */
+#define E_BED    ENV(24, 20, 15, 28, 99, 92, 90, 0)   /* ambience: fades in, sustains */
+#define E_SLOWBED ENV(30, 14, 10, 22, 99, 94, 92, 0)   /* ~2 s fade-in */
+#define E_CALL   ENV(80, 45, 35, 60, 99, 70, 0, 0)    /* animal call                  */
+#define E_CHIRP  ENV(99, 70, 50, 70, 99, 30, 0, 0)
+#define E_DROP   ENV(99, 52, 40, 50, 99, 30, 0, 0)
+#define E_RUMBLE ENV(40, 18, 14, 22, 99, 80, 0, 0)
+#define PEG_CHIRP   {88, 70, 99, 99, 68, 55, 50, 42}  /* rises fast, settles          */
+#define PEG_HOOT    {50, 40, 99, 99, 53, 48, 48, 50}
+#define PEG_CRY     {70, 22, 99, 99, 63, 40, 45, 50}  /* up, then a long fall         */
+#define PEG_DRIP    {60, 99, 99, 99, 50, 50, 50, 63}  /* falls into pitch from above  */
+#define PEG_WHALE   {18, 14, 99, 99, 58, 45, 50, 50}
+#define PEG_THUNDER {30, 18, 99, 99, 46, 44, 50, 52}
+#define LFO_CRICKET {80, 0, 0, 99, 0, 3, 0}
+#define LFO_CICADA  {94, 0, 0, 75, 0, 1, 0}
+#define LFO_FROG    {52, 0, 0, 99, 0, 3, 0}
+#define LFO_TREEFRG {66, 0, 0, 99, 0, 3, 0}
+#define LFO_TRILL   {74, 0, 28, 0, 0, 3, 7}
+#define LFO_SONG    {62, 0, 24, 0, 0, 4, 6}
+#define LFO_SURF    {7, 0, 0, 75, 0, 0, 0}
+#define LFO_LEAVES  {82, 0, 0, 85, 0, 5, 0}
+#define LFO_CREEK   {72, 0, 30, 35, 0, 5, 4}
+#define LFO_WHALE   {12, 0, 25, 0, 0, 4, 5}
+#define LFO_BEES    {42, 0, 10, 25, 0, 4, 3}
+#define LFO_KNOCK   {84, 0, 0, 99, 0, 3, 0}
+#define LFO_MIST    {9, 0, 4, 30, 0, 0, 3}
+
+static const struct voice nature[] = {
+    /* ---- Forest beds ---- */
+    {"DEEP FORST", 22, 7, 0, 12, PEG_FLAT, LFO_MIST, {        /* low air and a far hum */
+        OP(E_SLOWBED, FLAT, 0, 0, 0, 60, 0, 0, 7), OP(E_SLOWBED, FLAT, 0, 0, 0, 30, 1, 0, 7),
+        AIRY(E_SLOWBED, 90, 2, 7), AIRY(E_SLOWBED, 84, 3, 9), AIRY(E_SLOWBED, 84, 1, 5), NOISE(E_SLOWBED, 92, 11)}, 48, 4000},
+    {"HUMID FRST", 22, 7, 0, 24, PEG_FLAT, LFO_LEAVES, {       /* warm wet air, dripping */
+        OP(E_DROP, FLAT, 2, 0, 2, 70, 4, 0, 7),    OP(E_MCLICK, FLAT, 2, 0, 2, 40, 1, 0, 7),
+        AIRY(E_BED, 86, 5, 7), AIRY(E_BED, 80, 7, 9), AIRY(E_BED, 80, 3, 5), NOISE(E_BED, 92, 13)}, 60, 4000},
+    {"RAINFOREST", 22, 7, 0, 36, PEG_FLAT, LFO_LEAVES, {
+        OFF, OFF, AIRY(E_BED, 96, 9, 7), AIRY(E_BED, 92, 13, 9), AIRY(E_BED, 90, 5, 5), NOISE(E_BED, 99, 17)}, 60, 4000},
+    {"LIGHT RAIN", 22, 7, 0, 36, PEG_FLAT, LFO_LEAVES, {
+        OFF, OFF, AIRY(E_BED, 92, 15, 7), AIRY(E_BED, 86, 19, 9), AIRY(E_BED, 84, 11, 5), NOISE(E_BED, 94, 23)}, 72, 4000},
+    {"STORM     ", 22, 7, 0, 24, PEG_FLAT, LFO_GUST, {         /* heavy rain driven by gusts */
+        OP(E_BED, FLAT, 0, 0, 0, 56, 0, 0, 7), OFF,
+        AIRY(E_BED, 99, 7, 7), AIRY(E_BED, 96, 11, 9), AIRY(E_BED, 94, 3, 5), NOISE(E_BED, 99, 15)}, 55, 4000},
+    {"THUNDER   ", 22, 7, 0, 0, PEG_THUNDER, LFO_SURF, {       /* far rolling thunder */
+        OP(E_RUMBLE, FLAT, 0, 0, 0, 80, 0, 0, 7),  OP(E_RUMBLE, FLAT, 0, 0, 0, 50, 0, 50, 7),
+        AIRY(E_RUMBLE, 96, 1, 7), AIRY(E_RUMBLE, 92, 0, 9), AIRY(E_RUMBLE, 90, 2, 5), NOISE(E_RUMBLE, 99, 3)}, 36, 4000},
+    {"CREEK     ", 22, 7, 0, 36, PEG_FLAT, LFO_CREEK, {        /* babbling stream */
+        OFF, OFF, AIRY(E_BED, 92, 6, 7), AIRY(E_BED, 88, 9, 10), AIRY(E_BED, 86, 4, 4), NOISE(E_BED, 90, 11)}, 60, 4000},
+    {"WATERFALL ", 22, 7, 0, 24, PEG_FLAT, LFO_MIST, {
+        OP(E_BED, FLAT, 0, 0, 0, 60, 0, 0, 7), OFF,
+        AIRY(E_BED, 96, 3, 7), AIRY(E_BED, 94, 5, 9), AIRY(E_BED, 92, 2, 5), NOISE(E_BED, 99, 7)}, 48, 4000},
+    {"OCEAN SURF", 22, 7, 0, 24, PEG_FLAT, LFO_SURF, {
+        OFF, OFF, AIRY(E_SLOWBED, 96, 4, 7), AIRY(E_SLOWBED, 92, 7, 9), AIRY(E_SLOWBED, 90, 2, 5), NOISE(E_SLOWBED, 99, 9)}, 48, 4000},
+    {"WIND HIGH ", 22, 7, 0, 36, PEG_FLAT, LFO_GUST, {
+        OFF, OFF, AIRY(E_SLOWBED, 92, 8, 7), AIRY(E_SLOWBED, 86, 11, 10), AIRY(E_SLOWBED, 84, 6, 4), NOISE(E_SLOWBED, 92, 13)}, 60, 4000},
+    {"LEAVES    ", 22, 7, 0, 36, PEG_FLAT, LFO_LEAVES, {       /* rustling canopy */
+        OFF, OFF, AIRY(E_BED, 90, 11, 7), AIRY(E_BED, 86, 14, 9), AIRY(E_BED, 84, 9, 5), NOISE(E_BED, 96, 19)}, 60, 3000},
+    {"NIGHT AIR ", 31, 7, 0, 24, PEG_FLAT, LFO_MIST, {         /* hush with a soft tone */
+        OP(E_SLOWBED, FLAT, 0, 0, 0, 62, 1, 0, 7), OP(E_SLOWBED, FLAT, 0, 0, 0, 52, 2, 0, 9),
+        OP(E_SLOWBED, FLAT, 0, 0, 0, 40, 3, 0, 7), OFF, AIRY(E_SLOWBED, 90, 5, 7), NOISE(E_SLOWBED, 92, 11)}, 60, 4000},
+    {"EARTH RMBL", 31, 6, 0, 0, PEG_FLAT, LFO_SURF, {          /* sub rumble from the ground */
+        OP(E_RUMBLE, FLAT, 0, 0, 0, 92, 0, 0, 7),  OP(E_RUMBLE, FLAT, 0, 0, 0, 86, 0, 0, 10),
+        OFF, OFF, AIRY(E_RUMBLE, 80, 1, 7), NOISE(E_RUMBLE, 90, 2)}, 36, 4000},
+
+    /* ---- Insects and frogs ---- */
+    {"CICADAS   ", 22, 7, 0, 48, PEG_FLAT, LFO_CICADA, {
+        OFF, OFF, AIRY(E_BED, 92, 3, 7), AIRY(E_BED, 88, 4, 9), AIRY(E_BED, 86, 5, 5), NOISE(E_BED, 70, 7)}, 72, 3000},
+    {"CRICKETS  ", 5, 0, 0, 48, PEG_FLAT, LFO_CRICKET, {       /* pulsed high tones */
+        OP(E_BED, FLAT, 0, 3, 0, 99, 1, 0, 7),     OP(E_BED, FLAT, 0, 0, 0, 40, 2, 0, 7),
+        OP(E_BED, FLAT, 0, 3, 0, 90, 1, 0, 11),    OP(E_BED, FLAT, 0, 0, 0, 36, 2, 0, 7),
+        OP(E_BED, FLAT, 0, 3, 0, 80, 2, 0, 7),     OP(E_BED, FLAT, 0, 0, 0, 30, 3, 0, 7)}, 79, 3000},
+    {"FROGS     ", 5, 5, 0, 12, PEG_FLAT, LFO_FROG, {          /* low croaking pulses */
+        OP(E_BED, FLAT, 0, 3, 0, 99, 1, 0, 7),     OP(E_BED, FLAT, 0, 0, 0, 78, 1, 0, 7),
+        OP(E_BED, FLAT, 0, 3, 0, 88, 2, 0, 9),     OP(E_BED, FLAT, 0, 0, 0, 66, 3, 0, 7),
+        OP(E_BED, FLAT, 0, 3, 0, 70, 1, 0, 5),     OP(E_BED, FLAT, 0, 0, 0, 70, 1, 0, 7)}, 48, 2500},
+    {"TREE FROG ", 5, 4, 0, 24, PEG_FLAT, LFO_TREEFRG, {
+        OP(E_BED, FLAT, 0, 3, 0, 99, 1, 0, 7),     OP(E_BED, FLAT, 0, 0, 0, 72, 2, 0, 7),
+        OP(E_BED, FLAT, 0, 3, 0, 86, 2, 0, 10),    OP(E_BED, FLAT, 0, 0, 0, 60, 3, 0, 7),
+        OP(E_BED, FLAT, 0, 3, 0, 70, 3, 0, 7),     OP(E_BED, FLAT, 0, 0, 0, 58, 1, 0, 7)}, 67, 2500},
+    {"BEES      ", 1, 6, 0, 24, PEG_FLAT, LFO_BEES, {           /* buzzing swarm */
+        OP(E_BED, FLAT, 0, 1, 0, 99, 1, 0, 7),     OP(E_BED, FLAT, 0, 0, 0, 80, 1, 0, 7),
+        OP(E_BED, FLAT, 0, 1, 0, 92, 1, 0, 11),    OP(E_BED, FLAT, 0, 0, 0, 74, 2, 0, 7),
+        OP(E_BED, FLAT, 0, 0, 0, 60, 1, 0, 4),     OP(E_BED, FLAT, 0, 0, 0, 66, 3, 0, 7)}, 55, 3000},
+    {"MOSQUITO  ", 1, 5, 0, 48, PEG_FLAT, LFO_SONG, {
+        OP(E_BED, FLAT, 0, 0, 0, 92, 1, 0, 7),     OP(E_BED, FLAT, 0, 0, 0, 70, 1, 0, 7),
+        OP(E_BED, FLAT, 0, 0, 0, 84, 1, 0, 12),    OP(E_BED, FLAT, 0, 0, 0, 62, 2, 0, 7), OFF, OFF}, 72, 2500},
+
+    /* ---- Birds and animals ---- */
+    {"BIRD CHIRP", 5, 0, 1, 48, PEG_CHIRP, LFO_NONE, {
+        OP(E_CHIRP, FLAT, 3, 0, 3, 99, 1, 0, 7),   OP(E_CHIRP, FLAT, 3, 0, 3, 36, 2, 0, 7),
+        OP(E_CHIRP, FLAT, 3, 0, 3, 74, 2, 0, 7),   OP(E_CHIRP, FLAT, 3, 0, 3, 24, 1, 0, 7), OFF, OFF}, 72, 300},
+    {"BIRD TRILL", 5, 0, 0, 48, PEG_FLAT, LFO_TRILL, {
+        OP(E_CALL, FLAT, 3, 0, 2, 99, 1, 0, 7),    OP(E_CALL, FLAT, 3, 0, 2, 30, 2, 0, 7),
+        OP(E_CALL, FLAT, 3, 0, 2, 70, 2, 0, 9),    OP(E_CALL, FLAT, 3, 0, 2, 22, 1, 0, 7), OFF, OFF}, 72, 1200},
+    {"SONGBIRD  ", 5, 0, 0, 48, PEG_CHIRP, LFO_SONG, {
+        OP(E_CALL, FLAT, 3, 0, 2, 99, 1, 0, 7),    OP(E_CALL, FLAT, 3, 0, 2, 34, 1, 0, 7),
+        OP(E_CALL, FLAT, 3, 0, 2, 64, 2, 0, 7),    OP(E_CALL, FLAT, 3, 0, 2, 20, 3, 0, 7), OFF, OFF}, 74, 1200},
+    {"OWL       ", 1, 0, 0, 24, PEG_HOOT, LFO_NONE, {           /* hoo... hooo */
+        OP(E_CALL, FLAT, 1, 0, 1, 99, 1, 0, 7),    OP(E_CALL, FLAT, 1, 0, 1, 40, 1, 0, 7),
+        OP(E_CALL, FLAT, 1, 0, 1, 70, 1, 0, 9),    OP(E_CALL, FLAT, 1, 0, 1, 30, 2, 0, 7),
+        OP(E_CALL, FLAT, 1, 0, 1, 26, 1, 0, 7),    NOISE(E_CALL, 40, 5)}, 62, 1200},
+    {"DOVE COO  ", 1, 0, 0, 24, PEG_HOOT, LFO_SONG, {
+        OP(E_CALL, FLAT, 1, 0, 1, 99, 1, 0, 7),    OP(E_CALL, FLAT, 1, 0, 1, 46, 2, 0, 7),
+        OP(E_CALL, FLAT, 1, 0, 1, 66, 1, 0, 10),   OP(E_CALL, FLAT, 1, 0, 1, 30, 1, 0, 7), OFF, OFF}, 60, 1000},
+    {"HAWK CRY  ", 1, 5, 0, 36, PEG_CRY, LFO_SONG, {
+        OP(E_CALL, FLAT, 2, 0, 2, 99, 1, 0, 7),    OP(E_CALL, FLAT, 2, 0, 2, 66, 2, 0, 7),
+        OP(E_CALL, FLAT, 2, 0, 2, 80, 1, 0, 10),   OP(E_CALL, FLAT, 2, 0, 2, 54, 3, 0, 7),
+        OP(E_CALL, FLAT, 2, 0, 2, 40, 1, 0, 7),    OP(E_CALL, FLAT, 2, 0, 2, 50, 5, 0, 7)}, 72, 1500},
+    {"WOODPECKER", 5, 0, 0, 24, PEG_FLAT, LFO_KNOCK, {          /* drumming on hollow wood */
+        OP(E_HIT, FLAT, 3, 3, 0, 99, 1, 0, 7),     OP(E_MCLICK, FLAT, 3, 0, 0, 56, 2, 76, 7),
+        OP(E_HIT, FLAT, 3, 3, 0, 86, 2, 76, 7),    OP(E_MCLICK, FLAT, 3, 0, 0, 44, 1, 0, 7),
+        OP(E_HIT, FLAT, 3, 3, 0, 70, 5, 40, 7),    OFF}, 67, 900},
+    {"WHALE     ", 1, 0, 0, 12, PEG_WHALE, LFO_WHALE, {          /* deep gliding song */
+        OP(E_SLOWBED, FLAT, 0, 0, 0, 99, 1, 0, 7), OP(E_SLOWBED, FLAT, 0, 0, 0, 52, 1, 0, 7),
+        OP(E_SLOWBED, FLAT, 0, 0, 0, 82, 1, 0, 10), OP(E_SLOWBED, FLAT, 0, 0, 0, 40, 2, 0, 7), OFF, OFF}, 55, 4000},
+
+    /* ---- Water and wood tones ---- */
+    {"DRIPS     ", 5, 0, 1, 36, PEG_DRIP, LFO_NONE, {
+        OP(E_DROP, FLAT, 3, 0, 3, 99, 1, 0, 7),    OP(E_MCLICK, FLAT, 3, 0, 3, 40, 1, 0, 7),
+        OP(E_DROP, FLAT, 3, 0, 3, 70, 2, 0, 9),    OP(E_MCLICK, FLAT, 3, 0, 3, 30, 1, 0, 7), OFF, OFF}, 67, 500},
+    {"CAVE DROP ", 5, 0, 1, 24, PEG_DRIP, LFO_NONE, {          /* resonant drop in a cave */
+        OP(E_RING, FLAT, 2, 0, 3, 99, 1, 0, 7),    OP(E_MCLICK, FLAT, 2, 0, 3, 46, 1, 0, 7),
+        OP(E_RING, FLAT, 2, 0, 3, 80, 2, 0, 9),    OP(E_MCLICK, FLAT, 2, 0, 3, 34, 3, 0, 7),
+        OP(E_RING, FLAT, 2, 0, 3, 70, 1, 0, 11),   OP(E_MCLICK, FLAT, 2, 0, 3, 30, 1, 0, 7)}, 67, 2500},
+    {"BAMBOO    ", 5, 0, 1, 24, PEG_FLAT, LFO_NONE, {           /* hollow bamboo knocks */
+        OP(E_HIT, FLAT, 3, 0, 3, 99, 1, 0, 7),     OP(E_MCLICK, FLAT, 3, 0, 3, 50, 1, 0, 7),
+        OP(E_HIT, FLAT, 3, 0, 3, 80, 3, 0, 7),     OP(E_MCLICK, FLAT, 3, 0, 3, 36, 1, 0, 7),
+        OP(E_NOISEHIT, FLAT, 4, 0, 3, 54, 5, 0, 7), OFF}, 62, 700},
+    {"WIND CHIME", 5, 0, 1, 48, PEG_FLAT, LFO_OMBAK, {
+        OP(E_RING, FLAT, 3, 1, 3, 99, 1, 0, 7),    OP(E_MSTRIKE, TAME, 3, 0, 3, 56, 3, 50, 7),
+        OP(E_RING, FLAT, 3, 1, 3, 80, 2, 76, 7),   OP(E_MCLICK, TAME, 3, 0, 3, 40, 1, 0, 7),
+        OP(E_RING, FLAT, 3, 1, 3, 72, 5, 40, 9),   OP(E_MCLICK, TAME, 3, 0, 3, 30, 1, 0, 7)}, 72, 2500},
+    {"MIST PAD  ", 5, 0, 0, 24, PEG_FLAT, LFO_MIST, {           /* airy tonal pad over the forest */
+        OP(E_SLOWBED, FLAT, 0, 0, 0, 92, 1, 0, 5), OP(E_SLOWBED, FLAT, 0, 0, 0, 40, 1, 0, 7),
+        OP(E_SLOWBED, FLAT, 0, 0, 0, 88, 2, 0, 9), OP(E_SLOWBED, FLAT, 0, 0, 0, 30, 1, 0, 7),
+        AIRY(E_SLOWBED, 70, 4, 7), NOISE(E_SLOWBED, 70, 11)}, 60, 4000},
+};
+
+/* ==== ALGO LAB =================================================================
+ * Voice n uses algorithm n. All six operators play, with distinct ratios and
+ * balanced levels, so every position of the ALGO knob sounds different even
+ * without Ghostline's rebalance (stock firmware). Four families rotate:
+ * HARM (harmonic), BELL (inharmonic), GLAS (high, glassy), DARK (low). */
+static void build_lab(struct voice v[32])
+{
+    static const struct { const char *tag; uint8_t fc[6], ff[6]; } fam[4] = {
+        {"HARM", {1, 2, 3, 1, 4, 5}, {0, 0, 0, 0, 0, 0}},
+        {"BELL", {1, 3, 1, 2, 5, 1}, {0, 50, 41, 76, 40, 0}},
+        {"GLAS", {2, 4, 3, 7, 1, 9}, {0, 0, 0, 0, 0, 0}},
+        {"DARK", {0, 1, 0, 1, 2, 0}, {0, 0, 50, 41, 0, 71}}};
+    static const uint8_t car_env[8] = {ENV(70, 30, 25, 45, 99, 92, 85, 0)};
+    static const uint8_t mod_env[8] = {ENV(60, 22, 18, 45, 99, 85, 72, 0)};
+    memset(v, 0, sizeof(struct voice) * 32);
+    for (unsigned i = 0; i < 32; ++i) {
+        struct voice *x = &v[i];
+        const unsigned f = i % 4U, car = gls_carriers_local[i];
+        static char names[32][11];
+        snprintf(names[i], sizeof names[i], "LAB%02u %-4s", i + 1, fam[f].tag);
+        x->name = names[i];
+        x->alg = (uint8_t)(i + 1); x->fb = 4; x->key_sync = 1; x->transpose = 24;
+        static const uint8_t peg[8] = PEG_FLAT, lfo[7] = {30, 40, 4, 0, 0, 4, 2};
+        memcpy(x->peg, peg, 8); memcpy(x->lfo, lfo, 7);
+        for (unsigned k = 0; k < 6; ++k) {
+            uint8_t *o = x->op[k];
+            const unsigned c = (car >> k) & 1U;
+            memcpy(o, c ? car_env : mod_env, 8);
+            o[8] = 39; o[11] = 0; o[12] = 0; o[9] = 0; o[10] = c ? 0 : 18;  /* modulators a bit darker up high */
+            o[13] = 1; o[14] = 0; o[15] = 2;
+            o[16] = c ? 88 : 74;                           /* balanced: any operator works in any role */
+            o[17] = 0; o[18] = fam[f].fc[k]; o[19] = fam[f].ff[k]; o[20] = (uint8_t)(k & 1 ? 8 : 7);
+        }
+        x->note = 60; x->hold_ms = 2000;
+    }
+}
 
 /* Expanded 156-byte patch, the format the FM-1 firmware uses. */
 static void expand(const struct voice *v, uint8_t p[156])
@@ -328,11 +509,20 @@ static void wav(const char *path, const int16_t *s, size_t n)
 }
 #endif
 
+_Static_assert(sizeof film / sizeof film[0] == 32, "FILM bank needs 32 voices");
+_Static_assert(sizeof nature / sizeof nature[0] == 32, "NATURE bank needs 32 voices");
+
 int main(int argc, char **argv)
 {
-    if (argc < 2) { fprintf(stderr, "usage: film_bank out.syx [wav-dir]\n"); return 2; }
+    /* film_bank [film|lab|nature] out.syx [wav-dir]   (default: film) */
     static struct voice v[32];
-    memcpy(v, bank, sizeof v);
+    const char *which = "film";
+    if (argc > 1 && (!strcmp(argv[1], "film") || !strcmp(argv[1], "lab") || !strcmp(argv[1], "nature"))) {
+        which = argv[1]; ++argv; --argc;
+    }
+    if (argc < 2) { fprintf(stderr, "usage: film_bank [film|lab|nature] out.syx [wav-dir]\n"); return 2; }
+    if (!strcmp(which, "lab")) build_lab(v);
+    else memcpy(v, !strcmp(which, "nature") ? nature : film, sizeof v);
     (void)carriers;                            /* used by the audition build */
 #ifdef GLS_RENDER
     dx = synth_dx7_create(16, RATE, BLOCK);
@@ -363,6 +553,38 @@ int main(int argc, char **argv)
     for (unsigned i = 1; i < 128; ++i) for (unsigned j = i; j && ref[j - 1] > ref[j]; --j) { double t = ref[j]; ref[j] = ref[j - 1]; ref[j - 1] = t; }
     double target = (ref[63] + ref[64]) / 2;
     printf("factory median RMS %.4f\n", target);
+#endif
+#ifdef GLS_RENDER
+    /* GLS_ALGOSCAN=1: how much does the ALGO knob change each voice on stock
+     * firmware (no rebalance)? For every algorithm: brightness (zero-crossing
+     * rate) and level. "distinct" = algorithms whose brightness differs from
+     * the voice's own by more than 15%; "silent" = level 12 dB under it. */
+    if (getenv("GLS_ALGOSCAN")) {
+        double tot_distinct = 0, tot_silent = 0;
+        for (unsigned i = 0; i < 32; ++i) {
+            uint8_t p[156];
+            expand(&v[i], p);
+            double zc[32], lv[32];
+            for (unsigned a = 0; a < 32; ++a) {
+                p[134] = (uint8_t)a;
+                render(p, v[i].note, 1200, pcm, sizeof pcm / 2, &len, &rms);
+                size_t held = (size_t)RATE * 1200 / 1000, z = 0;
+                for (size_t n = 1; n < held; ++n) z += (pcm[n - 1] < 0) != (pcm[n] < 0);
+                zc[a] = (double)z / (double)held; lv[a] = rms;
+            }
+            unsigned own = v[i].alg - 1U, distinct = 0, silent = 0;
+            for (unsigned a = 0; a < 32; ++a) {
+                if (a == own) continue;
+                double r = zc[a] > zc[own] ? zc[a] / (zc[own] + 1e-9) : zc[own] / (zc[a] + 1e-9);
+                if (r > 1.15) ++distinct;
+                if (lv[a] < lv[own] * 0.25) ++silent;
+            }
+            tot_distinct += distinct; tot_silent += silent;
+            printf("%2u %-10.10s  distinct %2u/31  near-silent %2u/31\n", i + 1, v[i].name, distinct, silent);
+        }
+        printf("average: distinct %.1f/31, near-silent %.1f/31\n", tot_distinct / 32, tot_silent / 32);
+        return 0;
+    }
 #endif
     FILE *f = fopen(argv[1], "wb");
     if (!f) { perror(argv[1]); return 1; }
