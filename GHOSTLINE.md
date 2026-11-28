@@ -69,6 +69,7 @@ The FM-1 application area is fixed by `sdk/Package.cs` (453,921 bytes) and fm1_o
 
 - **Ghostline functions are optimised for size** (`GLS_SMALL`, clang `minsize`, the per-function equivalent of the `-Oz` used for the vendor UI files; `sdk/Build.ps1` is unchanged).
 - **Only bank A of the V15 factory voices (programs 1 to 32) is built in.** It is the original compressed stream cut after voice 32 and decodes byte-identically to the first 4096 bytes of the full bank (`app/fm_factory.inc`, 2,723 bytes instead of 10,517). Programs 33 to 128 come from the user banks B to D: load GHOSTLINE FILM, NATURE and ALGO LAB there. An empty user bank falls back to bank A.
+- **The 16 factory demo projects are left out** (`GLS_FACTORY_DEMOS 0` in `app/ghostline/gls_station.h`; the recipe code stays in `app/presets.c` behind it). The preset browser and the PRESETS knob use the user projects.
 - **The boot screen** is the original one (bars, 1.2 s, skippable), titled GHOSTLINE STATION. The picture intro (`tools/ghostline/make_intro.swift`, `intro.png`) did not fit and is not compiled; it stays in the repository for a future layout with more room.
 
 ### 5. GHOSTLINE FILM, a 32-voice DX7 bank

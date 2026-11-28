@@ -4,6 +4,9 @@
 #include "drum808.h"
 #include "sampledrum.h"
 #include <string.h>
+#include "ghostline/gls_station.h"
+
+#if GLS_FACTORY_DEMOS
 
 /* FM1 arrangements. Small musical recipes expand into the normal
  * editable project format, avoiding sixteen 4 KiB images in program Flash.
@@ -283,3 +286,13 @@ int groove_factory_build(unsigned index, struct groove_project *p)
     }
     return groove_project_valid(p) ? 0 : GROOVE_PROJECT_INVALID;
 }
+#else
+/* GHOSTLINE STATION: demo projects left out to fit the FM1 layout
+ * (GLS_FACTORY_DEMOS in ghostline/gls_station.h turns them back on). */
+const char *groove_factory_name(unsigned index) { (void)index; return NULL; }
+int groove_factory_build(unsigned index, struct groove_project *p)
+{
+    (void)index; (void)p;
+    return GROOVE_PROJECT_INVALID;
+}
+#endif

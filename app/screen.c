@@ -1789,8 +1789,8 @@ void groove_screen_init(void)
     project_reload = project_operation = 0;
     project_slot = project_factory = name_cursor = 0;
     preset_slot = preset_loaded = 0;
-    preset_bank = 1;
-    preset_current_slot = 0; preset_current_bank = 1;
+    preset_bank = GLS_FACTORY_DEMOS ? 1 : 0;   /* GHOSTLINE: user projects when demos are off */
+    preset_current_slot = 0; preset_current_bank = GLS_FACTORY_DEMOS ? 1 : 0;
     advanced_edit = edit_down = edit_long = 0;
     seq_down = 0;
     arp_down = arp_long = 0;
@@ -2087,7 +2087,7 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
     if (page == PRESET_BROWSER) {
         play_handled = 1;
         int delta = controls->encoders[0] + controls->encoders[6];
-        unsigned bank = (unsigned)clamp((int)preset_bank + controls->encoders[2], 0, 1);
+        unsigned bank = (unsigned)clamp((int)preset_bank + controls->encoders[2], 0, GLS_FACTORY_DEMOS ? 1 : 0);
         unsigned slot = (unsigned)clamp((int)preset_slot + delta, 0, GROOVE_PROJECT_SLOTS - 1);
         unsigned load = 0, start = 0;
         for (unsigned i = 0; i < 16; ++i)

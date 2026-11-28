@@ -75,6 +75,10 @@ unsigned gls_haunt_level(void);
  * the sound was made for restores its levels exactly. -1 if not a DX7 track. */
 int gls_algo_turn(unsigned track, int delta);
 
+/* Factory demo projects (app/presets.c): off, to fit the FM1 flash layout.
+ * The preset browser and the PRESETS knob then use the user projects. */
+#define GLS_FACTORY_DEMOS 0
+
 /* ---- Key, mode and layout ------------------------------------------------ */
 void gls_set_key(unsigned key, unsigned mode); /* conforms when locked */
 int gls_four_track_setup(void);                /* 0, or first firmware error */
