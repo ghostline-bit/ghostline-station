@@ -1,0 +1,131 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  engine-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ghostline engine tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Iapp/ghostline tests/test_gls.c app/ghostline/gls_core.c -o test_gls
+          ./test_gls | tee test.log
+          grep -q "ALL TESTS PASSED" test.log
+          cc -std=c99 -Wall -Wextra -pedantic -Iapp/ghostline tests/test_intro.c app/ghostline/gls_intro.c app/ghostline/gls_intro_image.c -o test_intro
+          ./test_intro | tee intro.log
+          grep -q "ALL INTRO TESTS PASSED" intro.log
+          cc -std=c99 -Wall -Wextra -Iapp/ghostline tests/test_modes.c app/ghostline/gls_core.c -o test_modes
+          ./test_modes | tee modes.log
+          grep -q "ALL MODE TESTS PASSED" modes.log
+          clang -std=gnu99 -w -DFM1_HOST_TEST -Iweb/synth -Iweb/engine -Ithird_party/synth -Iapp/synth -Iapp -Isdk/include -Iapp/ghostline \
+            tests/test_algo.c app/ghostline/gls_core.c web/synth/dx7math.c web/synth/fixed.c -lm -o test_algo
+          ./test_algo | tee algo.log
+          grep -q "ALL ALGO TESTS PASSED" algo.log
+
+  firmware:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      JL_VERSION: 2.5.3
+      JL_HOME: C:\jl
+      CLANG_SHA256: d4bc97cf421c1ccc373dd8924ce88720ff7457b3f1478d15df4aeda6ae923bce
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      # Restore and save separately, so a verified toolchain is cached even
+      # when the firmware build after it fails.
+      - name: Restore JieLi toolchain
+        id: jl-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\jl
+          key: jieli-toolchain-2.5.3
+
+      - name: Restore WASI SDK
+        id: wasi-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: build/tools
+          key: wasi-sdk-27.0-x86_64-windows
+
+      - name: Install JieLi toolchain (non-interactive)
+        run: .github/scripts/install-jieli.ps1
+
+      - name: Verify clang.exe SHA-256
+        id: verify
+        run: |
+          $clang = Join-Path $env:JL_HOME 'pi32\bin\clang.exe'
+          $hash = (Get-FileHash -LiteralPath $clang -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host "clang.exe SHA-256: $hash"
+          if ($hash -cne $env:CLANG_SHA256) { throw "clang.exe SHA-256 mismatch (expected $env:CLANG_SHA256)" }
+          "FM1_PI32_TOOLCHAIN=$(Join-Path $env:JL_HOME 'pi32')" >> $env:GITHUB_ENV
+          "FM1_SOURCE_URL=https://github.com/${{ github.repository }}/archive/${{ github.sha }}.zip" >> $env:GITHUB_ENV
+          "ok=true" >> $env:GITHUB_OUTPUT
+
+      - name: Save JieLi toolchain
+        if: steps.verify.outputs.ok == 'true' && steps.jl-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: C:\jl
+          key: jieli-toolchain-2.5.3
+
+      # From cmd, as on a Windows desktop: build.bat starts Windows PowerShell
+      # 5.1, which cannot load its own modules (Get-FileHash) when it inherits
+      # PowerShell 7's PSModulePath from a pwsh step.
+      - name: build.bat --package
+        shell: cmd
+        run: |
+          if not exist logs mkdir logs
+          echo FM1_PI32_TOOLCHAIN=%FM1_PI32_TOOLCHAIN%
+          echo FM1_SOURCE_URL=%FM1_SOURCE_URL%
+          call build.bat --package > logs\build.log 2>&1
+          set RC=%ERRORLEVEL%
+          type logs\build.log
+          exit /b %RC%
+
+      - name: Save WASI SDK
+        if: always() && steps.wasi-cache.outputs.cache-hit != 'true' && hashFiles('build/tools/wasi-sdk-27.0-x86_64-windows/bin/clang.exe') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: build/tools
+          key: wasi-sdk-27.0-x86_64-windows
+
+      - name: Image size
+        if: always()
+        shell: pwsh
+        run: |
+          $r = 'build/dx7/firmware-report.json'
+          if (Test-Path $r) {
+            $bytes = (Get-Content $r -Raw | ConvertFrom-Json).app_image_bytes
+            $limit = 0xff000 - 536576 - 4096 - 32768 - 0x4000 - 0x120 - 383 - 64   # sdk/Package.cs layout check
+            $line = "App image: $bytes bytes, layout limit $limit, margin $($limit - $bytes)"
+            Write-Host $line
+            "### $line" >> $env:GITHUB_STEP_SUMMARY
+          }
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          if-no-files-found: error
+          path: |
+            build/official-web/FM1-Official-Open-Source.html
+            build/dx7/generated/FM1_OFFICIAL_OPEN.fwsc
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          if-no-files-found: warn
+          path: |
+            logs/
+            build/dx7/*.json
+            build/dx7/sdk.map
+            build/official-web/SHA256SUMS.txt
