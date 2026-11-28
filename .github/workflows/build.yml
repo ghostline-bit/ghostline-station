@@ -1,0 +1,82 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  engine-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ghostline engine tests
+        run: |
+          cc -std=c99 -Wall -Wextra -Iapp/ghostline tests/test_gls.c app/ghostline/gls_core.c -o test_gls
+          ./test_gls | tee test.log
+          grep -q "ALL TESTS PASSED" test.log
+
+  firmware:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      JL_VERSION: 2.5.3
+      JL_HOME: C:\jl
+      CLANG_SHA256: d4bc97cf421c1ccc373dd8924ce88720ff7457b3f1478d15df4aeda6ae923bce
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache JieLi toolchain
+        uses: actions/cache@v4
+        with:
+          path: C:\jl
+          key: jieli-toolchain-2.5.3
+
+      - name: Cache WASI SDK
+        uses: actions/cache@v4
+        with:
+          path: build/tools
+          key: wasi-sdk-27.0-x86_64-windows
+
+      - name: Install JieLi toolchain (non-interactive)
+        run: .github/scripts/install-jieli.ps1
+
+      - name: Verify clang.exe SHA-256
+        run: |
+          $clang = Join-Path $env:JL_HOME 'pi32\bin\clang.exe'
+          $hash = (Get-FileHash -LiteralPath $clang -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host "clang.exe SHA-256: $hash"
+          if ($hash -cne $env:CLANG_SHA256) { throw "clang.exe SHA-256 mismatch (expected $env:CLANG_SHA256)" }
+          "FM1_PI32_TOOLCHAIN=$(Join-Path $env:JL_HOME 'pi32')" >> $env:GITHUB_ENV
+          "FM1_SOURCE_URL=https://github.com/${{ github.repository }}/archive/${{ github.sha }}.zip" >> $env:GITHUB_ENV
+
+      - name: build.bat --package
+        run: |
+          New-Item -ItemType Directory -Force logs | Out-Null
+          Write-Host "FM1_PI32_TOOLCHAIN=$env:FM1_PI32_TOOLCHAIN"
+          Write-Host "FM1_SOURCE_URL=$env:FM1_SOURCE_URL"
+          cmd /c "build.bat --package 2>&1" | Tee-Object -FilePath logs/build.log
+          if ($LASTEXITCODE) { throw "build.bat --package failed ($LASTEXITCODE)" }
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          if-no-files-found: error
+          path: |
+            build/official-web/FM1-Official-Open-Source.html
+            build/dx7/generated/FM1_OFFICIAL_OPEN.fwsc
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          if-no-files-found: warn
+          path: |
+            logs/
+            build/dx7/*.json
+            build/dx7/sdk.map
+            build/official-web/SHA256SUMS.txt
