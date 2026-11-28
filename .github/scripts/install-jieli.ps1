@@ -22,7 +22,7 @@ function Find-Pi32([string[]]$roots) {
     }
     return $null
 }
-$searchRoots = @($jlHome, 'C:\JL', "$env:ProgramFiles", "${env:ProgramFiles(x86)}", "$env:LOCALAPPDATA\Programs", "$env:USERPROFILE")
+$searchRoots = @($jlHome, 'C:\JL', "$env:ProgramFiles", "${env:ProgramFiles(x86)}", "$env:LOCALAPPDATA\Programs")
 
 if (Test-Path -LiteralPath (Join-Path $target 'bin\clang.exe')) { Log "Toolchain $ver restored from cache: $target"; exit 0 }
 
@@ -69,23 +69,39 @@ switch ($type) {
     'wix'           { Add-Attempt @('/quiet', '/norestart', '/log', "$logDir\wix.log") }
     'advanced'      { Add-Attempt @('/exenoui', '/qn') }
 }
-# Generic switches, in case the type was misdetected.
-Add-Attempt @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$dir")
-Add-Attempt @('/S', "/D=$dir")
-Add-Attempt @('/quiet', '/norestart')
-Add-Attempt @('/silent')
+# Generic switches only when the type is unknown. A recognised installer gets
+# its own switches once: retrying it with other switches cannot get past a
+# dialog its script raises itself (JieLi 2.5.3 is Inno Setup 5.6.1 and its
+# [Code] shows a MsgBox about CodeBlocks that /SUPPRESSMSGBOXES cannot
+# suppress), so it falls through to extraction instead.
+if ($type -eq 'unknown') {
+    Add-Attempt @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$dir")
+    Add-Attempt @('/S', "/D=$dir")
+    Add-Attempt @('/quiet', '/norestart')
+    Add-Attempt @('/silent')
+}
+function Stop-Tree([int]$id) {
+    Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $id } | ForEach-Object { Stop-Tree $_.ProcessId }
+    Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
+}
 $found = $null
 foreach ($args_ in $attempts) {
     $line = $args_ -join ' '
     Log "Trying: $ver.exe $line"
     $p = Start-Process -FilePath $installer -ArgumentList $args_ -PassThru
-    if (!$p.WaitForExit(15 * 60 * 1000)) {
-        Log '  still running after 15 min (probably waiting for a dialog): killed'
-        Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $p.Id } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-        Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-        continue
+    if (!$p.WaitForExit(3 * 60 * 1000)) {
+        Log '  still running after 3 min (waiting on a dialog): stopped'
+        Stop-Tree $p.Id
+        Start-Sleep -Seconds 3
+    } else {
+        Log "  exit code $($p.ExitCode)"
     }
-    Log "  exit code $($p.ExitCode)"
+    $innoLog = Join-Path $logDir 'inno-setup.log'
+    if (Test-Path -LiteralPath $innoLog) {
+        $box = Select-String -LiteralPath $innoLog -Pattern 'Message box' -SimpleMatch -Quiet
+        if ($box) { Log '  the installer raised a message box of its own (see inno-setup.log)' }
+    }
+    # The files may be in place even when the installer hung at the end.
     $found = Find-Pi32 $searchRoots
     if ($found) { Log "  pi32 found at $found"; break }
 }
