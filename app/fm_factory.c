@@ -4,7 +4,7 @@
 
 /* Expand once during startup, before the audio owners are running. MIDI
  * program changes then read SRAM without decompression or heap allocation. */
-static uint8_t factory_raw[FM1_FM_PROGRAMS*128];
+static uint8_t factory_raw[FM1_FM_BUILTIN_PROGRAMS*128];
 static unsigned factory_ready;
 static FM1_DSP_CODE void factory_init(void)
 {
@@ -24,7 +24,7 @@ static FM1_DSP_CODE void factory_init(void)
 FM1_DSP_CODE const uint8_t *groove_fm_factory_raw(unsigned program)
 {
     factory_init();
-    return factory_raw+(program%FM1_FM_PROGRAMS)*128;
+    return factory_raw+(program%FM1_FM_BUILTIN_PROGRAMS)*128;
 }
 FM1_DSP_CODE void groove_fm_factory(uint8_t p[156], unsigned program)
 {

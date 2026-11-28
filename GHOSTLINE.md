@@ -63,16 +63,13 @@ Optimizations:
 - **Chord shapes are reused.** The firmware stores chords in a 16-slot table of shapes. Voice leading favors shapes already in use, so a long session doesn't run out of slots: in tests, 400 random chords fit in 12 slots.
 - **Light on the hardware.** No heap in the audio path, no floating point, all scale tables in flash. Measured with an x86 build, so treat these as estimates: about 11 KB of code and 704 bytes of RAM. Every stack frame is under 400 bytes, against the build's 2560-byte limit. The conform pass borrows about 6 KB temporarily, in the control task only.
 
-### 4. Boot intro
+### 4. Flash budget, boot screen and built-in voices
 
-At power-on the screen shows the Ghostline portrait with the title, fades it in (0.4 s), holds it, then fades to black (2.2 to 3 s) before the instrument pages appear. Any key, button or encoder skips it; control and audio run normally underneath, as with the original logo.
+The FM-1 application area is fixed by `sdk/Package.cs` (453,921 bytes) and fm1_open V14 alone uses 453,576 of it, leaving 345 bytes. To make room for Ghostline:
 
-The picture is a 16-colour palette image in flash, stored at 120x120 and shown 2x2 (7.2 KB, 4 bits per pixel). The fade only rescales the 16 palette entries, and each 16-row band is decoded straight from flash into the existing LCD band buffer, so the intro uses no extra RAM. To change the picture (any size, it is cropped square), on a Mac:
-
-```
-swiftc -O tools/ghostline/make_intro.swift -o /tmp/make_intro
-/tmp/make_intro tools/ghostline/intro.png 4 app/ghostline/gls_intro_image.c preview.png
-```
+- **Ghostline functions are optimised for size** (`GLS_SMALL`, clang `minsize`, the per-function equivalent of the `-Oz` used for the vendor UI files; `sdk/Build.ps1` is unchanged).
+- **Only bank A of the V15 factory voices (programs 1 to 32) is built in.** It is the original compressed stream cut after voice 32 and decodes byte-identically to the first 4096 bytes of the full bank (`app/fm_factory.inc`, 2,723 bytes instead of 10,517). Programs 33 to 128 come from the user banks B to D: load GHOSTLINE FILM, NATURE and ALGO LAB there. An empty user bank falls back to bank A.
+- **The boot screen** is the original one (bars, 1.2 s, skippable), titled GHOSTLINE STATION. The picture intro (`tools/ghostline/make_intro.swift`, `intro.png`) did not fit and is not compiled; it stays in the repository for a future layout with more room.
 
 ### 5. GHOSTLINE FILM, a 32-voice DX7 bank
 
@@ -103,10 +100,7 @@ patches/screen.c.patch           hooks: toggles, keyboard, knobs, notice line, s
 patches/midi_router.c.patch      external MIDI quantize
 patches/project.c.patch          key detection + lock after project load/import
 tests/test_gls.c                 desktop tests for the engine
-app/ghostline/gls_intro.[ch]     boot intro: fade curve, palette fade, band decoder
-app/ghostline/gls_intro_image.c  generated 240x240 16-colour picture
-tools/ghostline/                 make_intro.swift converter and the source picture
-tests/test_intro.c               desktop tests for the intro
+tools/ghostline/make_intro.swift boot picture converter (not compiled: see section 4)
 tests/test_modes.c               desktop tests for Messiaen 4-7, pelog, slendro
 tools/ghostline/film_bank.c      GHOSTLINE FILM bank generator + audition renderer
 tools/ghostline/ghostline_film.syx  FILM bank (32 DX7 voices)

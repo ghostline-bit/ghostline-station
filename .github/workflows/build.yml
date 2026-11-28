@@ -14,9 +14,6 @@ jobs:
           cc -std=c99 -Wall -Wextra -Iapp/ghostline tests/test_gls.c app/ghostline/gls_core.c -o test_gls
           ./test_gls | tee test.log
           grep -q "ALL TESTS PASSED" test.log
-          cc -std=c99 -Wall -Wextra -pedantic -Iapp/ghostline tests/test_intro.c app/ghostline/gls_intro.c app/ghostline/gls_intro_image.c -o test_intro
-          ./test_intro | tee intro.log
-          grep -q "ALL INTRO TESTS PASSED" intro.log
           cc -std=c99 -Wall -Wextra -Iapp/ghostline tests/test_modes.c app/ghostline/gls_core.c -o test_modes
           ./test_modes | tee modes.log
           grep -q "ALL MODE TESTS PASSED" modes.log

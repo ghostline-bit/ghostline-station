@@ -450,8 +450,6 @@ static int check(const uint8_t p[156], const char *name)
 
 #ifdef GLS_RENDER
 #include "synth_dx7.h"
-/* Factory voices for loudness calibration. */
-#include "../../app/fm_factory.inc"
 static void unpack(uint8_t p[156], const uint8_t b[128])
 {
     for (unsigned op = 0; op < 6; ++op) {
@@ -529,29 +527,10 @@ int main(int argc, char **argv)
     if (!dx) { fprintf(stderr, "cannot create DX7\n"); return 1; }
     static int16_t pcm[RATE * 8];
     size_t len; double rms;
-    /* Loudness reference: median held RMS of the 128 V15 factory voices at
-     * C4. factory_packed is LZ-coded VMEM, decoded as in app/fm_factory.c. */
-    static uint8_t all[128 * 128];
-    uint8_t *out = all;
-    for (unsigned at = 0; at < sizeof factory_packed;) {
-        unsigned token = factory_packed[at++];
-        if (token < 128) *out++ = (uint8_t)token;
-        else {
-            unsigned low = factory_packed[at++], distance = low & 127U;
-            if (low & 128U) distance |= (unsigned)factory_packed[at++] << 7;
-            for (unsigned n = token - 128 + 3; n; --n) { *out = out[-(int)distance]; ++out; }
-        }
-    }
-    if (out != all + sizeof all) { fprintf(stderr, "factory decode: %ld bytes\n", (long)(out - all)); return 1; }
-    static double ref[128];
-    for (unsigned i = 0; i < 128; ++i) {
-        uint8_t p[156];
-        unpack(p, all + i * 128);
-        render(p, 60, 1500, NULL, sizeof pcm / 2, &len, &rms);
-        ref[i] = rms;
-    }
-    for (unsigned i = 1; i < 128; ++i) for (unsigned j = i; j && ref[j - 1] > ref[j]; --j) { double t = ref[j]; ref[j] = ref[j - 1]; ref[j - 1] = t; }
-    double target = (ref[63] + ref[64]) / 2;
+    /* Loudness reference: median held RMS (C4, 1.5 s) of the 128 original V15
+     * factory voices, measured with this renderer before the firmware kept only
+     * bank A in Flash. Fixed so the committed banks stay reproducible. */
+    const double target = 0.1277876125647579;
     printf("factory median RMS %.4f\n", target);
 #endif
 #ifdef GLS_RENDER

@@ -4,7 +4,6 @@
 #include "version.h"
 #include "fm1_engine_control.h"
 #include "ghostline/gls_station.h"
-#include "ghostline/gls_intro.h"
 #include <string.h>
 enum {
     BACK = 0x0000,
@@ -1340,19 +1339,25 @@ static __attribute__((noinline)) void edit_page_draw(unsigned visible)
         text(8, 231, "EDIT BACK  HOLD EDIT MORE", 1, DIM, BACK);
     }
 }
-/* GHOSTLINE STATION: boot picture with its title, faded through its 16-colour
- * palette (boot_phase = brightness 0..16). Each band is decoded straight from
- * flash into paint_pixels: no image copy in RAM. */
+/* GHOSTLINE STATION: the original boot screen and bar animation, titled for
+ * Ghostline (the picture intro did not fit the FM1 flash layout). */
 static __attribute__((noinline, cold, minsize)) void boot_draw(void)
 {
+    if (cache->title_cache != 0) {
+        cache->title_cache = 0;
+        text(39, 40, "GHOSTLINE", 3, TEXT, BACK);
+        text(78, 70, "STATION", 2, ACCENT, BACK);
+        text(69, 98, "FM1 OFFICIAL OPEN", 1, DIM, BACK);
+        text((240 - 12 * (sizeof FM1_RELEASE_VERSION - 1)) / 2, 120,
+             FM1_RELEASE_VERSION, 2, TEXT, BACK);
+        text(102, 208, "M-VAVE", 1, DIM, BACK);
+    }
     if (cache->middle_cache == boot_phase) return;
     cache->middle_cache = boot_phase;
-    if (!paint_rendering) { paint_mark(0, 0, FM1_SCREEN_WIDTH, FM1_SCREEN_HEIGHT); return; }
-    uint16_t palette[GLS_INTRO_COLOURS];
-    gls_intro_fade(palette, boot_phase);
-    unsigned stride = paint_end - paint_x;
-    for (unsigned row = 0; row < PAINT_ROWS; ++row)
-        gls_intro_row(paint_pixels + row * stride, paint_top + row, paint_x, paint_end, palette);
+    static const uint8_t height[8] = {8, 18, 30, 42, 42, 30, 18, 8};
+    for (unsigned i = 0; i < 8; ++i)
+        paint_fill(58 + 16 * i, 166 - height[i] / 2, 12, height[i],
+                   i < boot_phase ? colors[i] : PANEL);
 }
 static void draw_page_body(const struct fm1_ble_status *ble)
 {
@@ -1597,7 +1602,8 @@ static void draw(const struct fm1_ble_status *ble)
     unsigned visible = glo_down && glo_used ? MIX : page;
     frame_time = fm1_millis();
     if (boot_active) {
-        boot_phase = gls_intro_level(frame_time - boot_started);
+        boot_phase = (frame_time - boot_started) / 120U;
+        if (boot_phase > 8) boot_phase = 8;
     }
     if (notice && (int32_t)(frame_time - notice_until) >= 0) notice = NULL;
     for (unsigned t = 0; t < 8; ++t) {
@@ -2640,7 +2646,7 @@ void groove_screen_control(void)
                              encoder_active(controls.encoders);
     /* The logo never blocks control/audio or consumes the first gesture.
      * Ignore the initial MASTER ADC pickup when deciding whether to skip. */
-    if (boot_active && (now - boot_started >= GLS_INTRO_MS || controls.buttons || controls.keys ||
+    if (boot_active && (now - boot_started >= 1200U || controls.buttons || controls.keys ||
         encoder_active(controls.encoders) || (master_changed && now - boot_started >= 150U))) {
         boot_active = 0;
         input_changed = 1;
