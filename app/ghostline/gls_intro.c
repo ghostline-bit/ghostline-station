@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
 #include "gls_intro.h"
 
-unsigned gls_intro_level(uint32_t elapsed)
+GLS_SMALL unsigned gls_intro_level(uint32_t elapsed)
 {
     if (elapsed >= GLS_INTRO_MS) return 0;
     if (elapsed < GLS_INTRO_FADE_IN)
@@ -10,7 +10,7 @@ unsigned gls_intro_level(uint32_t elapsed)
     return (unsigned)((GLS_INTRO_MS - elapsed) * GLS_INTRO_LEVELS / (GLS_INTRO_MS - GLS_INTRO_HOLD_END));
 }
 
-void gls_intro_fade(uint16_t out[GLS_INTRO_COLOURS], unsigned level)
+GLS_SMALL void gls_intro_fade(uint16_t out[GLS_INTRO_COLOURS], unsigned level)
 {
     if (level > GLS_INTRO_LEVELS) level = GLS_INTRO_LEVELS;
     for (unsigned i = 0; i < GLS_INTRO_COLOURS; ++i) {
@@ -22,14 +22,14 @@ void gls_intro_fade(uint16_t out[GLS_INTRO_COLOURS], unsigned level)
     }
 }
 
-void gls_intro_row(uint16_t *dst, unsigned y, unsigned x0, unsigned x1,
+GLS_SMALL void gls_intro_row(uint16_t *dst, unsigned y, unsigned x0, unsigned x1,
                    const uint16_t palette[GLS_INTRO_COLOURS])
 {
     if (y >= GLS_INTRO_SIZE) return;
     if (x1 > GLS_INTRO_SIZE) x1 = GLS_INTRO_SIZE;
-    const uint8_t *row = gls_intro_pixels + y * (GLS_INTRO_SIZE / 2U);
+    const uint8_t *row = gls_intro_pixels + (y / GLS_INTRO_SCALE) * (GLS_INTRO_STORED / 2U);
     for (unsigned x = x0; x < x1; ++x) {
-        unsigned pair = row[x >> 1];
-        *dst++ = palette[(x & 1U) ? (pair & 15U) : (pair >> 4)];
+        unsigned s = x / GLS_INTRO_SCALE, pair = row[s >> 1];
+        *dst++ = palette[(s & 1U) ? (pair & 15U) : (pair >> 4)];
     }
 }

@@ -39,7 +39,7 @@ static const struct { const uint8_t *s; uint8_t n; const char *name, *abbr; } mo
 _Static_assert(sizeof scale_pelog == sizeof cents_pelog, "pelog cents");
 _Static_assert(sizeof scale_slendro == sizeof cents_slendro, "slendro cents");
 
-int gls_gamelan_cents(unsigned mode, unsigned key, unsigned pc)
+GLS_SMALL int gls_gamelan_cents(unsigned mode, unsigned key, unsigned pc)
 {
     const int8_t *cents = mode == GLS_PELOG ? cents_pelog : mode == GLS_SLENDRO ? cents_slendro : 0;
     if (!cents) return 0;
@@ -53,7 +53,7 @@ static const char *const pc_names[12] = {
     "C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"
 };
 
-const uint8_t *gls_scale(unsigned mode, unsigned *length)
+GLS_SMALL const uint8_t *gls_scale(unsigned mode, unsigned *length)
 {
     if (mode >= GLS_MODES) mode = GLS_MAJOR;
     if (length) *length = modes[mode].n;
@@ -66,7 +66,7 @@ const uint8_t gls_dx7_carriers[32] = {
     0x01, 0x01, 0x19, 0x0b, 0x1b, 0x1d, 0x1b, 0x1f, 0x1f, 0x0b, 0x0b, 0x25, 0x17, 0x27, 0x1f, 0x3f};
 
 
-void gls_algo_levels(const uint8_t base[6], unsigned base_alg, unsigned new_alg, uint8_t out[6])
+GLS_SMALL void gls_algo_levels(const uint8_t base[6], unsigned base_alg, unsigned new_alg, uint8_t out[6])
 {
     base_alg &= 31U; new_alg &= 31U;
     memcpy(out, base, 6);
@@ -95,7 +95,7 @@ const char *gls_mode_name(unsigned mode) { return modes[mode < GLS_MODES ? mode 
 const char *gls_mode_short(unsigned mode) { return modes[mode < GLS_MODES ? mode : 0].abbr; }
 const char *gls_pc_name(unsigned pc) { return pc_names[pc % 12U]; }
 
-void gls_init(struct gls_state *s)
+GLS_SMALL void gls_init(struct gls_state *s)
 {
     memset(s, 0, sizeof *s);
     s->key = 0;
@@ -106,7 +106,7 @@ void gls_init(struct gls_state *s)
 }
 
 /* Semitones above the tonic for any degree, including negative ones. */
-static int degree_offset(const struct gls_state *s, int degree)
+GLS_SMALL static int degree_offset(const struct gls_state *s, int degree)
 {
     unsigned n;
     const uint8_t *sc = gls_scale(s->mode, &n);
@@ -115,7 +115,7 @@ static int degree_offset(const struct gls_state *s, int degree)
     return oct * 12 + sc[idx];
 }
 
-unsigned gls_degree_note(const struct gls_state *s, int degree, unsigned octave_c)
+GLS_SMALL unsigned gls_degree_note(const struct gls_state *s, int degree, unsigned octave_c)
 {
     int base = (int)(octave_c - octave_c % 12U) + s->key;
     int note = base + degree_offset(s, degree);
@@ -123,7 +123,7 @@ unsigned gls_degree_note(const struct gls_state *s, int degree, unsigned octave_
 }
 
 /* Chord tones as semitone offsets above the root, ascending, close position. */
-static unsigned chord_offsets(const struct gls_state *s, unsigned degree, unsigned mods,
+GLS_SMALL static unsigned chord_offsets(const struct gls_state *s, unsigned degree, unsigned mods,
                               int out[GLS_MAX_NOTES], unsigned *root_pc)
 {
     int d = (int)degree, root = degree_offset(s, d);
@@ -148,7 +148,7 @@ static unsigned chord_offsets(const struct gls_state *s, unsigned degree, unsign
     return n;
 }
 
-static void sort_notes(int *v, unsigned n)
+GLS_SMALL static void sort_notes(int *v, unsigned n)
 {
     for (unsigned i = 1; i < n; ++i) {
         int x = v[i];
@@ -159,7 +159,7 @@ static void sort_notes(int *v, unsigned n)
 }
 
 /* Drop doubled pitches after inversions; returns the new count. */
-static unsigned dedupe(int *v, unsigned n)
+GLS_SMALL static unsigned dedupe(int *v, unsigned n)
 {
     unsigned w = 0;
     for (unsigned i = 0; i < n; ++i)
@@ -171,7 +171,7 @@ static int iabs(int x) { return x < 0 ? -x : x; }
 
 /* Distance between two voicings: each new note to its nearest old note,
  * plus each old note to its nearest new note, so 3-to-4 note changes work. */
-static int movement(const int *a, unsigned na, const uint8_t *b, unsigned nb)
+GLS_SMALL static int movement(const int *a, unsigned na, const uint8_t *b, unsigned nb)
 {
     if (!nb) return 0;
     int cost = 0;
@@ -188,7 +188,7 @@ static int movement(const int *a, unsigned na, const uint8_t *b, unsigned nb)
     return cost;
 }
 
-static void apply_spread(int *v, unsigned n, unsigned spread)
+GLS_SMALL static void apply_spread(int *v, unsigned n, unsigned spread)
 {
     if (spread >= 1 && n >= 3) v[1] += 12;           /* open: lift the 2nd voice */
     if (spread >= 2 && n >= 4) v[3] += 12;           /* wide: lift the 4th voice too */
@@ -196,21 +196,21 @@ static void apply_spread(int *v, unsigned n, unsigned spread)
     sort_notes(v, n);
 }
 
-static void shape_from(const int *v, unsigned n, uint8_t shape[8])
+GLS_SMALL static void shape_from(const int *v, unsigned n, uint8_t shape[8])
 {
     memset(shape, 0, 8);
     shape[0] = (uint8_t)n;
     for (unsigned i = 1; i < n && i < 8; ++i) shape[i] = (uint8_t)(v[i] - v[0]);
 }
 
-int gls_shape_find(const struct gls_state *s, const uint8_t shape[8])
+GLS_SMALL int gls_shape_find(const struct gls_state *s, const uint8_t shape[8])
 {
     for (unsigned i = 0; i < s->shape_count; ++i)
         if (!memcmp(s->shape[i], shape, 8)) return (int)i;
     return -1;
 }
 
-int gls_shape_remember(struct gls_state *s, const uint8_t shape[8])
+GLS_SMALL int gls_shape_remember(struct gls_state *s, const uint8_t shape[8])
 {
     int at = gls_shape_find(s, shape);
     if (at >= 0) return at;
@@ -221,14 +221,14 @@ int gls_shape_remember(struct gls_state *s, const uint8_t shape[8])
 
 void gls_shape_forget_all(struct gls_state *s) { s->shape_count = 0; }
 
-void gls_shape_of(const struct gls_chord *c, uint8_t shape[8])
+GLS_SMALL void gls_shape_of(const struct gls_chord *c, uint8_t shape[8])
 {
     int v[GLS_MAX_NOTES];
     for (unsigned i = 0; i < c->count; ++i) v[i] = c->note[i];
     shape_from(v, c->count, shape);
 }
 
-static unsigned build(const struct gls_state *s, unsigned degree, unsigned mods,
+GLS_SMALL static unsigned build(const struct gls_state *s, unsigned degree, unsigned mods,
                       struct gls_chord *out)
 {
     int off[GLS_MAX_NOTES], best[GLS_MAX_NOTES];
@@ -293,12 +293,12 @@ static unsigned build(const struct gls_state *s, unsigned degree, unsigned mods,
     return n;
 }
 
-unsigned gls_chord_peek(const struct gls_state *s, unsigned degree, unsigned mods, struct gls_chord *out)
+GLS_SMALL unsigned gls_chord_peek(const struct gls_state *s, unsigned degree, unsigned mods, struct gls_chord *out)
 {
     return build(s, degree % 7U, mods, out);
 }
 
-unsigned gls_chord(struct gls_state *s, unsigned degree, unsigned mods, struct gls_chord *out)
+GLS_SMALL unsigned gls_chord(struct gls_state *s, unsigned degree, unsigned mods, struct gls_chord *out)
 {
     unsigned n = build(s, degree % 7U, mods, out);
     s->prev_count = (uint8_t)n;
@@ -306,7 +306,7 @@ unsigned gls_chord(struct gls_state *s, unsigned degree, unsigned mods, struct g
     return n;
 }
 
-void gls_chord_name(const struct gls_state *s, unsigned degree, unsigned mods, char out[12])
+GLS_SMALL void gls_chord_name(const struct gls_state *s, unsigned degree, unsigned mods, char out[12])
 {
     int off[GLS_MAX_NOTES];
     unsigned root_pc, n = chord_offsets(s, degree % 7U, mods, off, &root_pc);
@@ -331,7 +331,7 @@ void gls_chord_name(const struct gls_state *s, unsigned degree, unsigned mods, c
     out[len] = 0;
 }
 
-unsigned gls_melody_note(const struct gls_state *s, unsigned key, int octave)
+GLS_SMALL unsigned gls_melody_note(const struct gls_state *s, unsigned key, int octave)
 {
     int c = 72 + 12 * octave;                /* melody starts at C5 by default */
     if (c < 0) c = 0;
@@ -339,7 +339,7 @@ unsigned gls_melody_note(const struct gls_state *s, unsigned key, int octave)
     return gls_degree_note(s, (int)key, (unsigned)c);
 }
 
-unsigned gls_harp(const struct gls_chord *c, unsigned low, uint8_t out[GLS_HARP_NOTES])
+GLS_SMALL unsigned gls_harp(const struct gls_chord *c, unsigned low, uint8_t out[GLS_HARP_NOTES])
 {
     unsigned n = 0;
     uint16_t pcs = 0;
@@ -349,7 +349,7 @@ unsigned gls_harp(const struct gls_chord *c, unsigned low, uint8_t out[GLS_HARP_
     return n;
 }
 
-void gls_strum_start(struct gls_strum *q, const uint8_t *notes, unsigned count,
+GLS_SMALL void gls_strum_start(struct gls_strum *q, const uint8_t *notes, unsigned count,
                        uint32_t now, unsigned interval_ms)
 {
     if (count > GLS_HARP_NOTES) count = GLS_HARP_NOTES;
@@ -360,7 +360,7 @@ void gls_strum_start(struct gls_strum *q, const uint8_t *notes, unsigned count,
     q->start = now;
 }
 
-int gls_strum_due(struct gls_strum *q, uint32_t now)
+GLS_SMALL int gls_strum_due(struct gls_strum *q, uint32_t now)
 {
     if (q->next >= q->count) return -1;
     uint32_t elapsed = now - q->start;
@@ -370,7 +370,7 @@ int gls_strum_due(struct gls_strum *q, uint32_t now)
 
 /* ---- Harmony lock ---------------------------------------------------- */
 
-uint16_t gls_scale_mask(const struct gls_state *s)
+GLS_SMALL uint16_t gls_scale_mask(const struct gls_state *s)
 {
     unsigned n;
     const uint8_t *sc = gls_scale(s->mode, &n);
@@ -379,7 +379,7 @@ uint16_t gls_scale_mask(const struct gls_state *s)
     return mask;
 }
 
-unsigned gls_snap(unsigned note, uint16_t mask)
+GLS_SMALL unsigned gls_snap(unsigned note, uint16_t mask)
 {
     if (!(mask & 0xfffU) || note > 127) return note > 127 ? 127U : note;
     for (unsigned d = 0; d < 12; ++d) {
@@ -389,13 +389,13 @@ unsigned gls_snap(unsigned note, uint16_t mask)
     return note;
 }
 
-void gls_snap_table(const struct gls_state *s, int8_t delta[12])
+GLS_SMALL void gls_snap_table(const struct gls_state *s, int8_t delta[12])
 {
     uint16_t mask = gls_scale_mask(s);
     for (unsigned pc = 0; pc < 12; ++pc) delta[pc] = (int8_t)((int)gls_snap(60 + pc, mask) - (int)(60 + pc));
 }
 
-unsigned gls_scale_step(const struct gls_state *s, unsigned note, int steps)
+GLS_SMALL unsigned gls_scale_step(const struct gls_state *s, unsigned note, int steps)
 {
     uint16_t mask = gls_scale_mask(s);
     int n = (int)gls_snap(note, mask);
@@ -409,7 +409,7 @@ unsigned gls_scale_step(const struct gls_state *s, unsigned note, int steps)
     return (unsigned)n;
 }
 
-uint16_t gls_triad_mask(const struct gls_state *s, unsigned note)
+GLS_SMALL uint16_t gls_triad_mask(const struct gls_state *s, unsigned note)
 {
     unsigned n;
     const uint8_t *sc = gls_scale(s->mode, &n);
@@ -422,7 +422,7 @@ uint16_t gls_triad_mask(const struct gls_state *s, unsigned note)
     return mask;
 }
 
-unsigned gls_mask_root(uint16_t mask, unsigned lowest_note)
+GLS_SMALL unsigned gls_mask_root(uint16_t mask, unsigned lowest_note)
 {
     /* Prefer a perfect fifth, then diminished, then augmented, so an
      * inverted Ab major (C Eb Ab) is read as Ab, not as C augmented. */
@@ -438,7 +438,7 @@ unsigned gls_mask_root(uint16_t mask, unsigned lowest_note)
     return low;
 }
 
-static uint16_t cell_mask(const struct gls_cell *c)
+GLS_SMALL static uint16_t cell_mask(const struct gls_cell *c)
 {
     uint16_t m = 0;
     for (unsigned i = 0; i < c->count; ++i) m |= (uint16_t)(1U << (c->note[i] % 12U));
@@ -446,7 +446,7 @@ static uint16_t cell_mask(const struct gls_cell *c)
 }
 
 /* Snap every note of a cell into `mask`, keep it ascending and unique. */
-static void snap_cell(struct gls_cell *c, uint16_t mask)
+GLS_SMALL static void snap_cell(struct gls_cell *c, uint16_t mask)
 {
     int v[8];
     for (unsigned i = 0; i < c->count; ++i) v[i] = (int)gls_snap(c->note[i], mask);
@@ -456,7 +456,7 @@ static void snap_cell(struct gls_cell *c, uint16_t mask)
     c->count = (uint8_t)n;
 }
 
-unsigned gls_conform(const struct gls_state *s, unsigned level,
+GLS_SMALL unsigned gls_conform(const struct gls_state *s, unsigned level,
                      struct gls_cell cells[3][GLS_LOCK_STEPS], const uint8_t len[3],
                      uint64_t changed[3])
 {
@@ -518,7 +518,7 @@ unsigned gls_conform(const struct gls_state *s, unsigned level,
     return count;
 }
 
-static unsigned misses(const struct gls_state *s, const uint16_t h[12])
+GLS_SMALL static unsigned misses(const struct gls_state *s, const uint16_t h[12])
 {
     uint16_t m = gls_scale_mask(s);
     unsigned miss = 0;
@@ -526,7 +526,7 @@ static unsigned misses(const struct gls_state *s, const uint16_t h[12])
     return miss;
 }
 
-unsigned gls_detect_key(struct gls_state *s, const uint16_t h[12])
+GLS_SMALL unsigned gls_detect_key(struct gls_state *s, const uint16_t h[12])
 {
     unsigned best = misses(s, h);
     if (!best) return 0;

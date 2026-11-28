@@ -41,8 +41,16 @@ int main(void)
     uint16_t ident[GLS_INTRO_COLOURS], full[GLS_INTRO_SIZE], part[GLS_INTRO_SIZE];
     for (unsigned i = 0; i < GLS_INTRO_COLOURS; ++i) ident[i] = (uint16_t)i;
     gls_intro_row(full, 0, 0, GLS_INTRO_SIZE, ident);
-    CHECK(full[0] == gls_intro_pixels[0] >> 4);
-    CHECK(full[1] == (gls_intro_pixels[0] & 15U));
+    /* Stored 120x120, shown 2x2: screen x 0,1 = stored pixel 0 (high
+     * nibble), screen x 2,3 = stored pixel 1 (low nibble). */
+    CHECK(full[0] == gls_intro_pixels[0] >> 4 && full[1] == full[0]);
+    CHECK(full[2] == (gls_intro_pixels[0] & 15U) && full[3] == full[2]);
+    {
+        uint16_t odd[GLS_INTRO_SIZE];
+        gls_intro_row(odd, 1, 0, GLS_INTRO_SIZE, ident);      /* row 1 repeats row 0 */
+        for (unsigned x = 0; x < GLS_INTRO_SIZE; ++x) CHECK(odd[x] == full[x]);
+        CHECK(sizeof gls_intro_pixels == GLS_INTRO_STORED * GLS_INTRO_STORED / 2U);
+    }
     for (unsigned y = 0; y < GLS_INTRO_SIZE; y += 37) {
         gls_intro_row(full, y, 0, GLS_INTRO_SIZE, ident);
         gls_intro_row(part, y, 37, 203, ident);

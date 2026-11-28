@@ -67,7 +67,7 @@ Optimizations:
 
 At power-on the screen shows the Ghostline portrait with the title, fades it in (0.4 s), holds it, then fades to black (2.2 to 3 s) before the instrument pages appear. Any key, button or encoder skips it; control and audio run normally underneath, as with the original logo.
 
-The picture is a 16-colour palette image in flash (28.8 KB, 4 bits per pixel). The fade only rescales the 16 palette entries, and each 16-row band is decoded straight from flash into the existing LCD band buffer, so the intro uses no extra RAM. To change the picture (any size, it is cropped square), on a Mac:
+The picture is a 16-colour palette image in flash, stored at 120x120 and shown 2x2 (7.2 KB, 4 bits per pixel). The fade only rescales the 16 palette entries, and each 16-row band is decoded straight from flash into the existing LCD band buffer, so the intro uses no extra RAM. To change the picture (any size, it is cropped square), on a Mac:
 
 ```
 swiftc -O tools/ghostline/make_intro.swift -o /tmp/make_intro

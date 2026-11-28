@@ -9,6 +9,7 @@
 #ifndef GLS_CORE_H
 #define GLS_CORE_H
 #include <stdint.h>
+#include "gls_attr.h"
 
 enum { GLS_MAX_NOTES = 6, GLS_HARP_NOTES = 8, GLS_SHAPES = 16, GLS_MELODY_KEYS = 9 };
 

@@ -52,7 +52,7 @@ static uint32_t conform_after;
 
 static unsigned channel(unsigned track) { return groove_midi_input_channel(track); }
 
-static void refresh_tables(void)
+GLS_SMALL static void refresh_tables(void)
 {
     int8_t d[12];
     gls_snap_table(&st, d);
@@ -63,7 +63,7 @@ static void refresh_tables(void)
 
 /* Pelog and slendro retune T1..T3 in cents; any other mode puts back
  * 12-TET, but only on tables Ghostline itself tuned. */
-static void apply_tuning(void)
+GLS_SMALL static void apply_tuning(void)
 {
     unsigned gamelan = gls_mode_gamelan(st.mode);
     if (!gamelan && !tuned) return;
@@ -77,7 +77,7 @@ static void apply_tuning(void)
     tuned = gamelan;
 }
 
-void gls_station_init(gls_post_fn p)
+GLS_SMALL void gls_station_init(gls_post_fn p)
 {
     post = p;
     gls_init(&st);
@@ -91,7 +91,7 @@ const struct gls_state *gls_state_get(void) { return &st; }
 
 /* ---- Note bookkeeping ---------------------------------------------------- */
 
-static int note_on(unsigned track, unsigned note, unsigned velocity)
+GLS_SMALL static int note_on(unsigned track, unsigned note, unsigned velocity)
 {
     if (note > 127) return 1;
     if (on_bits[track][note >> 5] & (1UL << (note & 31))) return 1;
@@ -100,7 +100,7 @@ static int note_on(unsigned track, unsigned note, unsigned velocity)
     return 1;
 }
 
-static int note_off(unsigned track, unsigned note)
+GLS_SMALL static int note_off(unsigned track, unsigned note)
 {
     if (note > 127 || !(on_bits[track][note >> 5] & (1UL << (note & 31)))) return 1;
     if (!post((uint8_t)(0x80 | channel(track)), (uint8_t)note, 0, 3)) return 0;
@@ -110,7 +110,7 @@ static int note_off(unsigned track, unsigned note)
 
 /* A failed post makes screen.c send a global reset next poll, which kills
  * every note. Forget ours and ignore held keys until they are released. */
-static int lost(uint32_t keys)
+GLS_SMALL static int lost(uint32_t keys)
 {
     memset(on_bits, 0, sizeof on_bits);
     memset(melody_held, 0xff, sizeof melody_held);
@@ -121,7 +121,7 @@ static int lost(uint32_t keys)
     return 0;
 }
 
-int gls_keys_release_all(void)
+GLS_SMALL int gls_keys_release_all(void)
 {
     for (unsigned t = 0; t < GLS_PITCHED; ++t)
         for (unsigned w = 0; w < 4; ++w)
@@ -139,7 +139,7 @@ int gls_keys_release_all(void)
 
 unsigned gls_keys_active(void) { return keys_on; }
 
-int gls_keys_set_active(unsigned on)
+GLS_SMALL int gls_keys_set_active(unsigned on)
 {
     if (!on && keys_on && !gls_keys_release_all()) return 0;
     keys_on = on != 0;
@@ -150,7 +150,7 @@ int gls_keys_set_active(unsigned on)
 
 /* ---- Chords --------------------------------------------------------------- */
 
-static unsigned held_mods(uint32_t keys)
+GLS_SMALL static unsigned held_mods(uint32_t keys)
 {
     unsigned m = 0;
     if (keys & BIT(K_SEVENTH)) m |= GLS_SEVENTH;
@@ -161,13 +161,13 @@ static unsigned held_mods(uint32_t keys)
     return m;
 }
 
-static int contains(const struct gls_chord *c, unsigned note)
+GLS_SMALL static int contains(const struct gls_chord *c, unsigned note)
 {
     for (unsigned i = 0; i < c->count; ++i) if (c->note[i] == note) return 1;
     return 0;
 }
 
-static int release_chord(void)
+GLS_SMALL static int release_chord(void)
 {
     for (unsigned i = 0; i < sounding.count; ++i)
         if (!note_off(GLS_T_CHORDS, sounding.note[i])) return 0;
@@ -178,7 +178,7 @@ static int release_chord(void)
 
 /* Sound the chord on `degree`. Without strum only the notes that differ are
  * changed, so colour modifiers morph the chord smoothly while it is held. */
-static int play_chord(unsigned degree, unsigned mods, uint32_t now)
+GLS_SMALL static int play_chord(unsigned degree, unsigned mods, uint32_t now)
 {
     struct gls_chord next;
     gls_chord(&st, degree, mods, &next);
@@ -206,13 +206,13 @@ static int play_chord(unsigned degree, unsigned mods, uint32_t now)
     return 1;
 }
 
-static int degree_of(int key)
+GLS_SMALL static int degree_of(int key)
 {
     for (unsigned i = 0; i < 7; ++i) if (chord_keys[i] == key) return (int)i;
     return -1;
 }
 
-static int change_key(unsigned key, unsigned mode)
+GLS_SMALL static int change_key(unsigned key, unsigned mode)
 {
     if (!gls_keys_release_all()) return 0;
     gls_set_key(key, mode);
@@ -221,7 +221,7 @@ static int change_key(unsigned key, unsigned mode)
 
 /* ---- Keyboard poll --------------------------------------------------------- */
 
-int gls_keys_poll(uint32_t keys, int octave, const int16_t knob[4], uint32_t now)
+GLS_SMALL int gls_keys_poll(uint32_t keys, int octave, const int16_t knob[4], uint32_t now)
 {
     if (!keys_on) return 1;
     blocked &= keys;                           /* a released key is usable again */
@@ -317,7 +317,7 @@ int gls_keys_poll(uint32_t keys, int octave, const int16_t knob[4], uint32_t now
 
 unsigned gls_lock_level(void) { return lock; }
 
-void gls_lock_set(unsigned level)
+GLS_SMALL void gls_lock_set(unsigned level)
 {
     if (level >= GLS_LOCKS) level = GLS_LOCK_OFF;
     if (level > lock) conform_pending = 1;
@@ -327,7 +327,7 @@ void gls_lock_set(unsigned level)
 
 void gls_lock_cycle(void) { gls_lock_set((lock + 1U) % GLS_LOCKS); }
 
-void gls_set_key(unsigned key, unsigned mode)
+GLS_SMALL void gls_set_key(unsigned key, unsigned mode)
 {
     st.key = (uint8_t)(key % 12U);
     st.mode = (uint8_t)(mode % GLS_MODES);
@@ -336,19 +336,19 @@ void gls_set_key(unsigned key, unsigned mode)
     if (lock) conform_pending = 1;
 }
 
-static int pitched(unsigned track)
+GLS_SMALL static int pitched(unsigned track)
 {
     return track < GLS_PITCHED && groove_track_role(track) != GROOVE_TRACK_OFF && !groove_pad_count(track);
 }
 
-unsigned gls_lock_note(unsigned track, unsigned note)
+GLS_SMALL unsigned gls_lock_note(unsigned track, unsigned note)
 {
     if (!lock || !pitched(track) || note > 127) return note;
     int n = (int)note + snap_delta[note % 12U];
     return n < 0 ? note : n > 127 ? 127U : (unsigned)n;
 }
 
-unsigned gls_lock_step(unsigned track, unsigned note, int delta)
+GLS_SMALL unsigned gls_lock_step(unsigned track, unsigned note, int delta)
 {
     if (!lock || !pitched(track)) {
         int n = (int)note + delta;
@@ -357,7 +357,7 @@ unsigned gls_lock_step(unsigned track, unsigned note, int delta)
     return gls_scale_step(&st, note, delta);
 }
 
-void gls_station_midi_filter(uint8_t *m, size_t n)
+GLS_SMALL void gls_station_midi_filter(uint8_t *m, size_t n)
 {
     if (n != 3 || (m[0] & 0xe0U) != 0x80U) return;       /* note on/off only */
     unsigned ch = m[0] & 15U, track = GLS_PITCHED;
@@ -377,7 +377,7 @@ void gls_station_midi_filter(uint8_t *m, size_t n)
 }
 
 /* Read T1..T3 out of a project snapshot into lock cells. */
-static void load_cells(const struct groove_project *p, struct gls_cell cells[3][GLS_LOCK_STEPS],
+GLS_SMALL static void load_cells(const struct groove_project *p, struct gls_cell cells[3][GLS_LOCK_STEPS],
                        uint8_t len[3], uint16_t *hist)
 {
     memset(cells, 0, sizeof(struct gls_cell) * 3 * GLS_LOCK_STEPS);
@@ -404,7 +404,7 @@ static void load_cells(const struct groove_project *p, struct gls_cell cells[3][
 struct conform_work { struct groove_project project; struct gls_cell cells[3][GLS_LOCK_STEPS]; };
 
 /* Returns cells changed, or -1 when memory or the snapshot failed. */
-static int conform_now(int detect)
+GLS_SMALL static int conform_now(int detect)
 {
     struct conform_work *w = malloc(sizeof *w); /* ~6 KiB, control task only, freed below */
     if (!w) return -1;
@@ -430,7 +430,7 @@ static int conform_now(int detect)
     return moved;
 }
 
-void gls_station_project_loaded(void)
+GLS_SMALL void gls_station_project_loaded(void)
 {
     conform_pending = 2;                       /* 2 = detect the key first */
     /* The loaded project owns its tuning and effects now: forget what
@@ -440,7 +440,7 @@ void gls_station_project_loaded(void)
     haunt = haunt_saved = 0;
 }
 
-void gls_station_tick(uint32_t now)
+GLS_SMALL void gls_station_tick(uint32_t now)
 {
     unsigned recording = groove_edit_recording();
     if (was_recording && !recording && lock) { conform_pending = conform_pending ? conform_pending : 1; conform_after = now + 150U; }
@@ -455,7 +455,7 @@ void gls_station_tick(uint32_t now)
 
 /* ---- Layout and status ------------------------------------------------------------ */
 
-static void fm_set(unsigned track, unsigned parameter, unsigned value)
+GLS_SMALL static void fm_set(unsigned track, unsigned parameter, unsigned value)
 {
     uint8_t patch[156];
     struct groove_fm_controls controls;
@@ -464,7 +464,7 @@ static void fm_set(unsigned track, unsigned parameter, unsigned value)
     if (delta) groove_fm_edit(track, parameter, delta);
 }
 
-static void send_set(unsigned track, unsigned reverb)
+GLS_SMALL static void send_set(unsigned track, unsigned reverb)
 {
     uint8_t sends[2];
     groove_sends_get(track, sends);
@@ -478,26 +478,26 @@ static void send_set(unsigned track, unsigned reverb)
  * the sound as it was when HAUNT left zero, and HAUNT 0 puts all of it back. */
 static const uint8_t lfo_param[5] = {DX_LFO_WAVE, DX_LFO_SPEED, DX_LFO_DELAY, DX_LFO_PMD, DX_LFO_PMS};
 
-static int lerp(unsigned from, unsigned to)
+GLS_SMALL static int lerp(unsigned from, unsigned to)
 {
     return (int)from + ((int)to - (int)from) * (int)haunt / (int)GLS_HAUNT_MAX;
 }
 
-static void effect_set(unsigned parameter, int value)
+GLS_SMALL static void effect_set(unsigned parameter, int value)
 {
     uint8_t now[4];
     groove_effects_get(now);
     if (value != now[parameter]) groove_effects_edit(parameter, value - (int)now[parameter]);
 }
 
-static void sends_set(unsigned track, unsigned parameter, int value)
+GLS_SMALL static void sends_set(unsigned track, unsigned parameter, int value)
 {
     uint8_t now[2];
     groove_sends_get(track, now);
     if (value != now[parameter]) groove_sends_edit(track, parameter, value - (int)now[parameter]);
 }
 
-static void haunt_snapshot(void)
+GLS_SMALL static void haunt_snapshot(void)
 {
     uint8_t patch[156];
     struct groove_fm_controls controls;
@@ -510,7 +510,7 @@ static void haunt_snapshot(void)
     haunt_saved = 1;
 }
 
-static void haunt_apply(void)
+GLS_SMALL static void haunt_apply(void)
 {
     if (!haunt && !haunt_saved) return;
     if (!haunt_saved) haunt_snapshot();
@@ -536,7 +536,7 @@ static void haunt_apply(void)
     if (!haunt) haunt_saved = 0;                             /* back to the original */
 }
 
-void gls_haunt_turn(int delta)
+GLS_SMALL void gls_haunt_turn(int delta)
 {
     if (!delta) return;
     int v = (int)haunt + delta;
@@ -557,7 +557,7 @@ unsigned gls_haunt_level(void) { return haunt; }
 static unsigned algo_track = ~0U, algo_base_alg;
 static uint8_t algo_base[6], algo_written[6];
 
-int gls_algo_turn(unsigned track, int delta)
+GLS_SMALL int gls_algo_turn(unsigned track, int delta)
 {
     uint8_t patch[156];
     struct groove_fm_controls controls;
@@ -583,7 +583,7 @@ int gls_algo_turn(unsigned track, int delta)
     return 0;
 }
 
-int gls_four_track_setup(void)
+GLS_SMALL int gls_four_track_setup(void)
 {
     static const uint8_t source[4] = {GROOVE_DX7, GROOVE_DX7, GROOVE_DX7, GROOVE_808};
     static const uint8_t length[4] = {64, 64, 64, 16};   /* 4 bars of 16ths; drums loop 1 bar */
@@ -614,7 +614,7 @@ int gls_four_track_setup(void)
     return 0;
 }
 
-int gls_status(char out[24])
+GLS_SMALL int gls_status(char out[24])
 {
     static const char *const level[GLS_LOCKS] = {"FREE", "SCALE", "CHORD"};
     if (!status_dirty && !haunt_dirty) return 0;
