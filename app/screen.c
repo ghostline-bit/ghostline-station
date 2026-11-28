@@ -2337,7 +2337,8 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
                     }
                 } else if (page == FM_QUICK) {
                     static const uint8_t parameters[] = {134, 135, 144};
-                    for (unsigned i = 0; i < 3; ++i) groove_fm_edit(track, parameters[i], controls->encoders[2 + i]);
+                    (void)gls_algo_turn(track, controls->encoders[2]);   /* GHOSTLINE: K1 algorithm, rebalanced */
+                    for (unsigned i = 1; i < 3; ++i) groove_fm_edit(track, parameters[i], controls->encoders[2 + i]);
                     groove_control_edit(track, 0, controls->encoders[5], 0);
                 } else if (page == EFFECTS) {
                     unsigned next = (unsigned)clamp((int)effects_page + controls->encoders[6], 0, 2);
@@ -2493,7 +2494,7 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
                     groove_control_edit(track, controls->encoders[6], 0, 0);
                 if (controls->encoders[1] && page != STEPS && page != ARP_EDIT) {
                     if (groove_source_type(track) == GROOVE_DX7)
-                        groove_fm_edit(track, 134, fm_encoder_delta(1, controls->encoders[1]));
+                        (void)gls_algo_turn(track, fm_encoder_delta(1, controls->encoders[1])); /* GHOSTLINE: rebalanced */
                     else
                         groove_control_edit(track, 0, 0, controls->encoders[1]);
                 }

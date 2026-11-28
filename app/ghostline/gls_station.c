@@ -549,6 +549,40 @@ void gls_haunt_turn(int delta)
 
 unsigned gls_haunt_level(void) { return haunt; }
 
+/* ---- ALGO rebalance -------------------------------------------------------------
+ * Levels are always computed from a snapshot taken on the algorithm the
+ * sound was made for, so going back there restores it exactly. A level
+ * changed by hand (anything other than what we last wrote) or another track
+ * takes a fresh snapshot. */
+static unsigned algo_track = ~0U, algo_base_alg;
+static uint8_t algo_base[6], algo_written[6];
+
+int gls_algo_turn(unsigned track, int delta)
+{
+    uint8_t patch[156];
+    struct groove_fm_controls controls;
+    if (!delta) return 0;
+    if (groove_fm_copy(track, patch, &controls)) return -1;    /* not a DX7 track */
+    uint8_t now[6];
+    for (unsigned k = 0; k < 6; ++k) now[k] = patch[(5U - k) * 21U + 16U];   /* OP1..OP6 output level */
+    unsigned alg = patch[134] & 31U;
+    if (track != algo_track || memcmp(now, algo_written, 6)) {
+        algo_track = track;
+        algo_base_alg = alg;
+        memcpy(algo_base, now, 6);
+    }
+    int next = (int)alg + delta;
+    next = next < 0 ? 0 : next > 31 ? 31 : next;
+    if ((unsigned)next == alg) return 0;
+    groove_fm_edit(track, 134, next - (int)alg);
+    uint8_t out[6];
+    gls_algo_levels(algo_base, algo_base_alg, (unsigned)next, out);
+    for (unsigned k = 0; k < 6; ++k)
+        if (out[k] != now[k]) groove_fm_edit(track, (5U - k) * 21U + 16U, (int)out[k] - (int)now[k]);
+    memcpy(algo_written, out, 6);
+    return 0;
+}
+
 int gls_four_track_setup(void)
 {
     static const uint8_t source[4] = {GROOVE_DX7, GROOVE_DX7, GROOVE_DX7, GROOVE_808};

@@ -109,6 +109,18 @@ void gls_strum_start(struct gls_strum *q, const uint8_t *notes, unsigned count,
 int gls_strum_due(struct gls_strum *q, uint32_t now);
 static inline int gls_strum_busy(const struct gls_strum *q) { return q->next < q->count; }
 
+/* ---- ALGO rebalance ----------------------------------------------------
+ * Carriers per DX7 algorithm 0..31, bit n = OP n+1 (same routing as the
+ * FM-1 engine's algorithm table). */
+extern const uint8_t gls_dx7_carriers[32];
+/* Output levels (OP1..OP6, 0..99) for `new_alg`, from levels that were set
+ * for `base_alg`: operators that become carriers are raised so they are
+ * heard, ex-carriers that become modulators are capped so they do not turn
+ * harsh, level-0 operators stay off, and every carrier is offset by the
+ * loudness change of the carrier count. new_alg == base_alg returns `base`. */
+void gls_algo_levels(const uint8_t base[6], unsigned base_alg, unsigned new_alg, uint8_t out[6]);
+enum { GLS_ALGO_CARRIER_FLOOR = 82, GLS_ALGO_MOD_CAP = 78 };
+
 /* ---- Harmony lock ------------------------------------------------------
  * Pitch-class masks: bit n set = pitch class n (C = bit 0) is allowed. */
 enum gls_lock { GLS_LOCK_OFF, GLS_LOCK_SCALE, GLS_LOCK_CHORD, GLS_LOCKS };

@@ -69,6 +69,12 @@ void gls_station_project_loaded(void);
 void gls_haunt_turn(int delta);
 unsigned gls_haunt_level(void);
 
+/* ---- ALGO rebalance: the ALGO knob and quick-edit K1 on DX7 tracks ---------
+ * Changes the algorithm by `delta` and rebalances the six output levels so
+ * every algorithm is audible (gls_algo_levels). Returning to the algorithm
+ * the sound was made for restores its levels exactly. -1 if not a DX7 track. */
+int gls_algo_turn(unsigned track, int delta);
+
 /* ---- Key, mode and layout ------------------------------------------------ */
 void gls_set_key(unsigned key, unsigned mode); /* conforms when locked */
 int gls_four_track_setup(void);                /* 0, or first firmware error */

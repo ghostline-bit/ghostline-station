@@ -20,6 +20,10 @@ jobs:
           cc -std=c99 -Wall -Wextra -Iapp/ghostline tests/test_modes.c app/ghostline/gls_core.c -o test_modes
           ./test_modes | tee modes.log
           grep -q "ALL MODE TESTS PASSED" modes.log
+          clang -std=gnu99 -w -DFM1_HOST_TEST -Iweb/synth -Iweb/engine -Ithird_party/synth -Iapp/synth -Iapp -Isdk/include -Iapp/ghostline \
+            tests/test_algo.c app/ghostline/gls_core.c web/synth/dx7math.c web/synth/fixed.c -lm -o test_algo
+          ./test_algo | tee algo.log
+          grep -q "ALL ALGO TESTS PASSED" algo.log
 
   firmware:
     runs-on: windows-latest
@@ -58,13 +62,19 @@ jobs:
           "FM1_PI32_TOOLCHAIN=$(Join-Path $env:JL_HOME 'pi32')" >> $env:GITHUB_ENV
           "FM1_SOURCE_URL=https://github.com/${{ github.repository }}/archive/${{ github.sha }}.zip" >> $env:GITHUB_ENV
 
+      # From cmd, as on a Windows desktop: build.bat starts Windows PowerShell
+      # 5.1, which cannot load its own modules (Get-FileHash) when it inherits
+      # PowerShell 7's PSModulePath from a pwsh step.
       - name: build.bat --package
+        shell: cmd
         run: |
-          New-Item -ItemType Directory -Force logs | Out-Null
-          Write-Host "FM1_PI32_TOOLCHAIN=$env:FM1_PI32_TOOLCHAIN"
-          Write-Host "FM1_SOURCE_URL=$env:FM1_SOURCE_URL"
-          cmd /c "build.bat --package 2>&1" | Tee-Object -FilePath logs/build.log
-          if ($LASTEXITCODE) { throw "build.bat --package failed ($LASTEXITCODE)" }
+          if not exist logs mkdir logs
+          echo FM1_PI32_TOOLCHAIN=%FM1_PI32_TOOLCHAIN%
+          echo FM1_SOURCE_URL=%FM1_SOURCE_URL%
+          call build.bat --package > logs\build.log 2>&1
+          set RC=%ERRORLEVEL%
+          type logs\build.log
+          exit /b %RC%
 
       - name: Upload firmware
         uses: actions/upload-artifact@v4

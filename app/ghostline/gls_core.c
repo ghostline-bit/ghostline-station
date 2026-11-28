@@ -59,6 +59,38 @@ const uint8_t *gls_scale(unsigned mode, unsigned *length)
     if (length) *length = modes[mode].n;
     return modes[mode].s;
 }
+/* Derived from web/synth/dx7core.c algorithms[] (a carrier writes bus 0);
+ * tests/test_algo.c checks the two against each other. */
+const uint8_t gls_dx7_carriers[32] = {
+    0x05, 0x05, 0x09, 0x09, 0x15, 0x15, 0x05, 0x05, 0x05, 0x09, 0x09, 0x05, 0x05, 0x05, 0x05, 0x01,
+    0x01, 0x01, 0x19, 0x0b, 0x1b, 0x1d, 0x1b, 0x1f, 0x1f, 0x0b, 0x0b, 0x25, 0x17, 0x27, 0x1f, 0x3f};
+
+
+void gls_algo_levels(const uint8_t base[6], unsigned base_alg, unsigned new_alg, uint8_t out[6])
+{
+    base_alg &= 31U; new_alg &= 31U;
+    memcpy(out, base, 6);
+    if (base_alg == new_alg) return;
+    unsigned was = gls_dx7_carriers[base_alg], now = gls_dx7_carriers[new_alg];
+    /* Uncorrelated carriers add about 10*log10(n) dB; a DX7 level step is
+     * about 0.75 dB: steps = round(13.3 * log10(now / was)). [now-1][was-1] */
+    static const int8_t comp[6][6] = {
+        {0, -4, -6, -8, -9, -10}, {4, 0, -2, -4, -5, -6}, {6, 2, 0, -2, -3, -4},
+        {8, 4, 2, 0, -1, -2},     {9, 5, 3, 1, 0, -1},     {10, 6, 4, 2, 1, 0}};
+    unsigned on_was = 0, on_now = 0;
+    for (unsigned k = 0; k < 6; ++k) if (base[k]) { on_was += (was >> k) & 1U; on_now += (now >> k) & 1U; }
+    int offset = on_was && on_now ? comp[on_now - 1][on_was - 1] : 0;
+    for (unsigned k = 0; k < 6; ++k) {
+        if (!base[k]) continue;                            /* switched off: stays off */
+        unsigned c0 = (was >> k) & 1U, c1 = (now >> k) & 1U;
+        int v = base[k];
+        if (!c0 && c1 && v < GLS_ALGO_CARRIER_FLOOR) v = GLS_ALGO_CARRIER_FLOOR;
+        if (c0 && !c1 && v > GLS_ALGO_MOD_CAP) v = GLS_ALGO_MOD_CAP;
+        if (c1) v -= offset;
+        out[k] = (uint8_t)(v < 1 ? 1 : v > 99 ? 99 : v);
+    }
+}
+
 const char *gls_mode_name(unsigned mode) { return modes[mode < GLS_MODES ? mode : 0].name; }
 const char *gls_mode_short(unsigned mode) { return modes[mode < GLS_MODES ? mode : 0].abbr; }
 const char *gls_pc_name(unsigned pc) { return pc_names[pc % 12U]; }
