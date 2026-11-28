@@ -35,20 +35,21 @@ static uint8_t harp_held[GLS_HARP_NOTES], harp_count;
 static struct gls_strum chord_strum, harp_strum;
 static uint32_t on_bits[GLS_PITCHED][4];        /* which notes we have turned on */
 static char last_name[12];
-static unsigned status_dirty = 1;
+/* Birds: Messiaen-style ornaments on the melody track (K2). */
+static unsigned birds;
+static struct { uint8_t note[12], n, i, cur; uint16_t step; uint32_t start; } bird;
+static uint32_t rng = 0x6b8b4567UL;
 
 /* Gamelan tuning: 1 while Ghostline owns the T1..T3 tuning tables. */
 static unsigned tuned;
 /* HAUNT macro (ALGO knob in keyboard mode): 0 = the sound as it was. */
-static unsigned haunt, haunt_dirty, haunt_saved;
+static unsigned haunt, haunt_saved;
 static uint8_t haunt_fx[4], haunt_send[GLS_PITCHED][2], haunt_lfo[2][5];
 static void apply_tuning(void);
 
 /* Lock */
 static int8_t snap_delta[12];
 static uint8_t midi_held[GLS_PITCHED][128];     /* output note + 1, 0 = none */
-static unsigned conform_pending, was_recording;
-static uint32_t conform_after;
 
 static unsigned channel(unsigned track) { return groove_midi_input_channel(track); }
 
@@ -57,7 +58,6 @@ GLS_SMALL static void refresh_tables(void)
     int8_t d[12];
     gls_snap_table(&st, d);
     memcpy(snap_delta, d, sizeof d);           /* 12 single-byte stores: safe for the MIDI path */
-    status_dirty = 1;
     apply_tuning();
 }
 
@@ -81,6 +81,9 @@ GLS_SMALL void gls_station_init(gls_post_fn p)
 {
     post = p;
     gls_init(&st);
+    st.mode = GLS_MESSIAEN_3;                  /* the temple: Messiaen's third mode */
+    st.spread = 2; spread_acc = 4;             /* wide voicings */
+    bird.cur = 0xff;
     memset(melody_held, 0xff, sizeof melody_held);
     memset(midi_held, 0, sizeof midi_held);
     strum_ms = 0;
@@ -117,6 +120,7 @@ GLS_SMALL static int lost(uint32_t keys)
     sounding.count = 0; bass_note = 0xff; harp_count = 0;
     chord_strum.count = harp_strum.count = 0;
     chord_key = -1; latched = 0;
+    bird.n = bird.i = 0; bird.cur = 0xff;
     blocked |= keys;
     return 0;
 }
@@ -134,6 +138,7 @@ GLS_SMALL int gls_keys_release_all(void)
     sounding.count = 0; bass_note = 0xff; harp_count = 0;
     chord_strum.count = harp_strum.count = 0;
     chord_key = -1;
+    bird.n = bird.i = 0; bird.cur = 0xff;
     return 1;
 }
 
@@ -144,7 +149,6 @@ GLS_SMALL int gls_keys_set_active(unsigned on)
     if (!on && keys_on && !gls_keys_release_all()) return 0;
     keys_on = on != 0;
     blocked = 0xffffffffUL;                    /* wait for a clean keyboard */
-    status_dirty = 1;
     return 1;
 }
 
@@ -198,11 +202,6 @@ GLS_SMALL static int play_chord(unsigned degree, unsigned mods, uint32_t now)
     }
     sounding = next;
     gls_chord_name(&st, degree, mods, last_name);
-    status_dirty = 1;
-    /* Recording: remember the voicing so later chords reuse table slots. */
-    uint8_t shape[8];
-    gls_shape_of(&next, shape);
-    if (groove_edit_recording()) gls_shape_remember(&st, shape);
     return 1;
 }
 
@@ -219,6 +218,77 @@ GLS_SMALL static int change_key(unsigned key, unsigned mode)
     return 1;
 }
 
+/* ---- Birds ----------------------------------------------------------------
+ * Messiaen's oiseaux on the melody track: each melody key may set off a short
+ * call in the current mode, an octave up. Motifs are scale-degree offsets
+ * (trill, falling cascade, repeated call, rising arpeggio, "merle", grace +
+ * repeats); BIRDS sets how often a call answers and how long it is. */
+static const int8_t bird_motif[6][8] = {
+    {1, 0, 1, 0, 1, 0, 1, 0}, {6, 5, 4, 3, 2, 1, 0, 0}, {4, 4, 4, 2, 4, 4, 4, 2},
+    {0, 2, 4, 6, 8, 9, 11, 13}, {5, 3, 5, 3, 7, 1, 5, 3}, {1, 0, 5, 5, 5, 7, 5, 5}};
+static const uint8_t bird_step[6] = {38, 30, 70, 34, 46, 40};
+
+GLS_SMALL static unsigned random8(void)
+{
+    rng = rng * 1103515245UL + 12345UL;
+    return (unsigned)(rng >> 16) & 255U;
+}
+
+GLS_SMALL static unsigned melody_holds(unsigned note)
+{
+    for (unsigned i = 0; i < 9; ++i) if (melody_held[i] == note) return 1;
+    return 0;
+}
+
+GLS_SMALL static int bird_stop(void)
+{
+    if (bird.cur != 0xff && !melody_holds(bird.cur) && !note_off(GLS_T_MELODY, bird.cur)) return 0;
+    bird.cur = 0xff;
+    return 1;
+}
+
+GLS_SMALL static int bird_call(unsigned note, uint32_t now)
+{
+    if (!birds || random8() >= 64U + birds * 12U) return 1;     /* 25% .. 100% */
+    if (!bird_stop()) return 0;
+    unsigned m = random8() % 6U, len = 3U + birds * 5U / GLS_BIRDS_MAX;
+    unsigned base = note + (note < 84 ? 12U : 0U);
+    bird.n = 0;
+    for (unsigned k = 0; k < 8 && k < len; ++k) {
+        unsigned n = gls_scale_step(&st, base, bird_motif[m][k]);
+        if (n <= 108) bird.note[bird.n++] = (uint8_t)n;
+    }
+    /* Long settings answer twice: the call again, one scale step higher. */
+    for (unsigned k = 0; birds > GLS_BIRDS_MAX / 2U && k < 4 && bird.n < 12; ++k)
+        bird.note[bird.n++] = (uint8_t)gls_scale_step(&st, bird.note[k], 1);
+    bird.i = 0;
+    bird.step = bird_step[m];
+    bird.start = now + 60U + random8();         /* a breath before it answers */
+    return 1;
+}
+
+GLS_SMALL static int bird_run(uint32_t now)
+{
+    while (bird.i < bird.n && (int32_t)(now - (bird.start + (uint32_t)bird.i * bird.step)) >= 0) {
+        if (!bird_stop()) return 0;
+        unsigned n = bird.note[bird.i++];
+        if (!melody_holds(n)) {
+            if (!note_on(GLS_T_MELODY, n, 60U + (random8() & 31U))) return 0;
+            bird.cur = (uint8_t)n;
+        }
+    }
+    if (bird.cur != 0xff && bird.i >= bird.n &&
+        (int32_t)(now - (bird.start + (uint32_t)bird.n * bird.step + bird.step)) >= 0)
+        return bird_stop();
+    return 1;
+}
+
+unsigned gls_birds_level(void) { return birds; }
+unsigned gls_strum_level(void) { return strum_ms; }
+unsigned gls_spread_level(void) { return st.spread; }
+const char *gls_chord_text(void) { return last_name; }
+unsigned gls_chord_sounding(void) { return sounding.count != 0 || chord_strum.count != 0; }
+
 /* ---- Keyboard poll --------------------------------------------------------- */
 
 GLS_SMALL int gls_keys_poll(uint32_t keys, int octave, const int16_t knob[4], uint32_t now)
@@ -230,24 +300,24 @@ GLS_SMALL int gls_keys_poll(uint32_t keys, int octave, const int16_t knob[4], ui
     unsigned mods = held_mods(keys), old_mods = held_mods(prev_keys);
     prev_keys = keys;
 
-    /* K1 spread, K2 strum, K3 brightness, K4 vibrato. */
-    if (knob[0]) {
-        int acc = (int)spread_acc + knob[0];
+    /* K1 HAUNT, K2 BIRDS, K3 STRUM, K4 SPREAD. */
+    gls_haunt_turn(knob[0]);
+    if (knob[1]) {
+        int v = (int)birds + knob[1];
+        birds = (unsigned)(v < 0 ? 0 : v > (int)GLS_BIRDS_MAX ? (int)GLS_BIRDS_MAX : v);
+    }
+    if (knob[2]) {
+        int v = (int)strum_ms + 5 * knob[2];
+        strum_ms = (unsigned)(v < 0 ? 0 : v > 150 ? 150 : v);
+    }
+    if (knob[3]) {
+        int acc = (int)spread_acc + knob[3];
         spread_acc = (unsigned)(acc < 0 ? 0 : acc > 4 ? 4 : acc);
         if (st.spread != spread_acc / 2) {
             st.spread = (uint8_t)(spread_acc / 2);
             if (chord_key >= 0 && !play_chord((unsigned)degree_of(chord_key), mods, now)) return lost(keys);
         }
     }
-    if (knob[1]) {
-        int v = (int)strum_ms + 5 * knob[1];
-        strum_ms = (unsigned)(v < 0 ? 0 : v > 150 ? 150 : v);
-    }
-    if (knob[2]) {
-        groove_control_edit(GLS_T_CHORDS, 0, 0, knob[2]);
-        groove_control_edit(GLS_T_MELODY, 0, 0, knob[2]);
-    }
-    if (knob[3]) groove_fm_edit(GLS_T_MELODY, DX_LFO_PMD, knob[3]);
 
     /* Key and mode changes release everything first. */
     if (down & BIT(K_KEY_DOWN)) return change_key((st.key + 11U) % 12U, st.mode) ? 1 : lost(keys);
@@ -257,8 +327,7 @@ GLS_SMALL int gls_keys_poll(uint32_t keys, int octave, const int16_t knob[4], ui
 
     if (down & BIT(K_LATCH)) {
         latched = !latched;
-        status_dirty = 1;
-        if (!latched && !(keys & CHORD_MASK) && !release_chord()) return lost(keys);
+            if (!latched && !(keys & CHORD_MASK) && !release_chord()) return lost(keys);
         if (!latched && !(keys & CHORD_MASK)) chord_key = -1;
     }
 
@@ -297,7 +366,8 @@ GLS_SMALL int gls_keys_poll(uint32_t keys, int octave, const int16_t knob[4], ui
         harp_count = 0; harp_strum.count = 0;
     }
 
-    /* Melody: nine scale keys, one note each. */
+    /* Melody: nine scale keys, one note each. With BIRDS up, a key can
+     * also set off a bird call above it. */
     for (unsigned i = 0; i < 9; ++i) {
         uint32_t b = BIT(melody_keys[i]);
         if ((up & b) && melody_held[i] != 0xff) {
@@ -308,8 +378,10 @@ GLS_SMALL int gls_keys_poll(uint32_t keys, int octave, const int16_t knob[4], ui
             unsigned note = gls_melody_note(&st, i, octave);
             if (!note_on(GLS_T_MELODY, note, 104)) return lost(keys);
             melody_held[i] = (uint8_t)note;
+            if (!bird_call(note, now)) return lost(keys);
         }
     }
+    if (!bird_run(now)) return lost(keys);
     return 1;
 }
 
@@ -320,9 +392,7 @@ unsigned gls_lock_level(void) { return lock; }
 GLS_SMALL void gls_lock_set(unsigned level)
 {
     if (level >= GLS_LOCKS) level = GLS_LOCK_OFF;
-    if (level > lock) conform_pending = 1;
     lock = level;
-    status_dirty = 1;
 }
 
 void gls_lock_cycle(void) { gls_lock_set((lock + 1U) % GLS_LOCKS); }
@@ -333,7 +403,6 @@ GLS_SMALL void gls_set_key(unsigned key, unsigned mode)
     st.mode = (uint8_t)(mode % GLS_MODES);
     gls_shape_forget_all(&st);
     refresh_tables();
-    if (lock) conform_pending = 1;
 }
 
 GLS_SMALL static int pitched(unsigned track)
@@ -376,82 +445,16 @@ GLS_SMALL void gls_station_midi_filter(uint8_t *m, size_t n)
     m[1] = (uint8_t)out;
 }
 
-/* Read T1..T3 out of a project snapshot into lock cells. */
-GLS_SMALL static void load_cells(const struct groove_project *p, struct gls_cell cells[3][GLS_LOCK_STEPS],
-                       uint8_t len[3], uint16_t *hist)
-{
-    memset(cells, 0, sizeof(struct gls_cell) * 3 * GLS_LOCK_STEPS);
-    for (unsigned t = 0; t < GLS_PITCHED; ++t) {
-        len[t] = (uint8_t)groove_sequence_length(t);
-        if (!pitched(t) || groove_track_role(t) != GROOVE_TRACK_NORMAL) continue;
-        for (unsigned s = 0; s < GLS_LOCK_STEPS; ++s) {
-            const struct groove_step *v = &p->step[t][s];
-            struct gls_cell *c = &cells[t][s];
-            if (!v->velocity) continue;
-            unsigned id = v->drums & 31U;
-            const uint8_t *shape = id && id <= GROOVE_CHORDS ? p->sequence.chord[id - 1] : NULL;
-            c->velocity = v->velocity;
-            c->note[0] = v->note;
-            c->count = 1;
-            if (shape && shape[0] >= 2)
-                for (unsigned i = 1; i < shape[0] && i < 8 && v->note + shape[i] <= 127; ++i)
-                    c->note[c->count++] = (uint8_t)(v->note + shape[i]);
-            if (hist) for (unsigned i = 0; i < c->count; ++i) ++hist[c->note[i] % 12U];
-        }
-    }
-}
-
-struct conform_work { struct groove_project project; struct gls_cell cells[3][GLS_LOCK_STEPS]; };
-
-/* Returns cells changed, or -1 when memory or the snapshot failed. */
-GLS_SMALL static int conform_now(int detect)
-{
-    struct conform_work *w = malloc(sizeof *w); /* ~6 KiB, control task only, freed below */
-    if (!w) return -1;
-    if (groove_arrangement_capture(&w->project)) { free(w); return -1; }
-    uint8_t len[3];
-    uint16_t hist[12] = {0};
-    uint64_t changed[3];
-    load_cells(&w->project, w->cells, len, detect ? hist : NULL);
-    if (detect) { gls_detect_key(&st, hist); refresh_tables(); }
-    int moved = (int)gls_conform(&st, lock, w->cells, len, changed);
-    for (unsigned t = 0; t < GLS_PITCHED && moved; ++t)
-        for (unsigned s = 0; s < GLS_LOCK_STEPS; ++s) {
-            if (!(changed[t] & (1ULL << s))) continue;
-            const struct gls_cell *c = &w->cells[t][s];
-            const struct groove_step *v = &w->project.step[t][s];
-            unsigned was_chord = (v->drums & 31U) != 0;
-            if (c->count == 1 && !was_chord)
-                groove_sequence_edit(t, s, c->note[0], c->velocity);
-            else if (groove_sequence_chord(t, s, c->note, c->count, c->velocity) == -2)
-                groove_sequence_edit(t, s, c->note[0], c->velocity);  /* chord table full: keep shape, fix root */
-        }
-    free(w);
-    return moved;
-}
-
 GLS_SMALL void gls_station_project_loaded(void)
 {
-    conform_pending = 2;                       /* 2 = detect the key first */
     /* The loaded project owns its tuning and effects now: forget what
      * gamelan and HAUNT would otherwise restore over it. */
     tuned = 0;
-    if (haunt) haunt_dirty = 1;                /* shows "HAUNT OFF" */
     haunt = haunt_saved = 0;
+    apply_tuning();
 }
 
-GLS_SMALL void gls_station_tick(uint32_t now)
-{
-    unsigned recording = groove_edit_recording();
-    if (was_recording && !recording && lock) { conform_pending = conform_pending ? conform_pending : 1; conform_after = now + 150U; }
-    was_recording = recording;
-    if (!conform_pending || recording) return;
-    if ((int32_t)(now - conform_after) < 0) return;
-    int detect = conform_pending == 2;
-    if (!lock && !detect) { conform_pending = 0; return; }
-    if (conform_now(detect) >= 0) conform_pending = 0;
-    else conform_after = now + 500U;           /* retry later if memory was busy */
-}
+void gls_station_tick(uint32_t now) { (void)now; }
 
 /* ---- Layout and status ------------------------------------------------------------ */
 
@@ -497,16 +500,21 @@ GLS_SMALL static void sends_set(unsigned track, unsigned parameter, int value)
     if (value != now[parameter]) groove_sends_edit(track, parameter, value - (int)now[parameter]);
 }
 
-GLS_SMALL static void haunt_snapshot(void)
+GLS_SMALL static void haunt_lfo_snapshot(void)
 {
     uint8_t patch[156];
     struct groove_fm_controls controls;
-    groove_effects_get(haunt_fx);
-    for (unsigned t = 0; t < GLS_PITCHED; ++t) groove_sends_get(t, haunt_send[t]);
     for (unsigned i = 0; i < 2; ++i) {
         if (groove_fm_copy(GLS_T_CHORDS + i, patch, &controls)) { memset(haunt_lfo[i], 0xff, 5); continue; }
         for (unsigned p = 0; p < 5; ++p) haunt_lfo[i][p] = patch[lfo_param[p]];
     }
+}
+
+GLS_SMALL static void haunt_snapshot(void)
+{
+    groove_effects_get(haunt_fx);
+    for (unsigned t = 0; t < GLS_PITCHED; ++t) groove_sends_get(t, haunt_send[t]);
+    haunt_lfo_snapshot();
     haunt_saved = 1;
 }
 
@@ -544,7 +552,6 @@ GLS_SMALL void gls_haunt_turn(int delta)
     if ((unsigned)v == haunt) return;
     haunt = (unsigned)v;
     haunt_apply();
-    haunt_dirty = 1;
 }
 
 unsigned gls_haunt_level(void) { return haunt; }
@@ -554,33 +561,51 @@ unsigned gls_haunt_level(void) { return haunt; }
  * sound was made for, so going back there restores it exactly. A level
  * changed by hand (anything other than what we last wrote) or another track
  * takes a fresh snapshot. */
-static unsigned algo_track = ~0U, algo_base_alg;
-static uint8_t algo_base[6], algo_written[6];
+static uint8_t algo_base_alg[GLS_PITCHED], algo_base[GLS_PITCHED][6], algo_written[GLS_PITCHED][6];
 
 GLS_SMALL int gls_algo_turn(unsigned track, int delta)
 {
     uint8_t patch[156];
     struct groove_fm_controls controls;
-    if (!delta) return 0;
+    if (!delta || track >= GLS_PITCHED) return 0;
     if (groove_fm_copy(track, patch, &controls)) return -1;    /* not a DX7 track */
     uint8_t now[6];
     for (unsigned k = 0; k < 6; ++k) now[k] = patch[(5U - k) * 21U + 16U];   /* OP1..OP6 output level */
     unsigned alg = patch[134] & 31U;
-    if (track != algo_track || memcmp(now, algo_written, 6)) {
-        algo_track = track;
-        algo_base_alg = alg;
-        memcpy(algo_base, now, 6);
+    if (memcmp(now, algo_written[track], 6)) {     /* new voice or hand edit: new reference */
+        algo_base_alg[track] = (uint8_t)alg;
+        memcpy(algo_base[track], now, 6);
     }
     int next = (int)alg + delta;
     next = next < 0 ? 0 : next > 31 ? 31 : next;
     if ((unsigned)next == alg) return 0;
     groove_fm_edit(track, 134, next - (int)alg);
     uint8_t out[6];
-    gls_algo_levels(algo_base, algo_base_alg, (unsigned)next, out);
+    gls_algo_levels(algo_base[track], algo_base_alg[track], (unsigned)next, out);
     for (unsigned k = 0; k < 6; ++k)
         if (out[k] != now[k]) groove_fm_edit(track, (5U - k) * 21U + 16U, (int)out[k] - (int)now[k]);
-    memcpy(algo_written, out, 6);
+    memcpy(algo_written[track], out, 6);
     return 0;
+}
+
+/* ---- Perform controls --------------------------------------------------------- */
+GLS_SMALL int gls_mode_turn(int delta)
+{
+    if (!delta) return 1;
+    int m = ((int)st.mode + delta) % (int)GLS_MODES;
+    return change_key(st.key, (unsigned)(m < 0 ? m + (int)GLS_MODES : m));
+}
+
+/* Chords and melody share one DX7 voice: PRESETS steps both. HAUNT's drift
+ * is taken again from the new voice so it keeps haunting. */
+GLS_SMALL int gls_voice_turn(int delta)
+{
+    if (!delta) return 1;
+    if (!gls_keys_release_all()) return 0;
+    groove_control_edit(GLS_T_CHORDS, delta, 0, 0);
+    groove_control_edit(GLS_T_MELODY, delta, 0, 0);
+    if (haunt) { haunt_lfo_snapshot(); haunt_apply(); }
+    return 1;
 }
 
 GLS_SMALL int gls_four_track_setup(void)
@@ -610,32 +635,6 @@ GLS_SMALL int gls_four_track_setup(void)
     fm_set(GLS_T_MELODY, DX_LFO_DELAY, 35);
     fm_set(GLS_T_MELODY, DX_LFO_PMD, 7);
     fm_set(GLS_T_MELODY, DX_LFO_PMS, 3);
-    status_dirty = 1;
     return 0;
 }
 
-GLS_SMALL int gls_status(char out[24])
-{
-    static const char *const level[GLS_LOCKS] = {"FREE", "SCALE", "CHORD"};
-    if (!status_dirty && !haunt_dirty) return 0;
-    size_t n = 0;
-    #define PUT(str) do { const char *p_ = (str); while (*p_ && n < 23) out[n++] = *p_++; } while (0)
-    if (haunt_dirty) {                         /* HAUNT knob feedback wins for one notice */
-        haunt_dirty = 0;
-        char pct[5];
-        unsigned v = haunt * 100U / GLS_HAUNT_MAX, i = 0;
-        if (v >= 100) pct[i++] = '1';
-        if (v >= 10) pct[i++] = (char)('0' + (v / 10U) % 10U);
-        pct[i++] = (char)('0' + v % 10U); pct[i++] = '%'; pct[i] = 0;
-        PUT(haunt ? "HAUNT " : "HAUNT OFF"); if (haunt) PUT(pct);
-        out[n] = 0;
-        return 1;
-    }
-    status_dirty = 0;
-    PUT(gls_pc_name(st.key)); PUT(" "); PUT(gls_mode_short(st.mode));
-    if (keys_on && last_name[0]) { PUT(" "); PUT(last_name); }
-    PUT(" "); PUT(latched && keys_on ? "LATCH" : level[lock]);
-    #undef PUT
-    out[n] = 0;
-    return 1;
-}

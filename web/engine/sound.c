@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
 /* Modified 2026-10-17: retain undo history when voice allocation fails. */
+#include "ghostline/gls_scope.h"
 #include "engine.h"
 #include "synth_dx7.h"
 #include "bass303.h"
@@ -1208,6 +1209,7 @@ int fm1_engine_render(int32_t *output, unsigned frames)
     for (unsigned track = 0; track < GROOVE_TRACKS; ++track)
         render_capacity += voice_capacity[tracks[track].type];
     fm1_master_process128(output);
+    gls_scope_feed(output);   /* GHOSTLINE: perform-screen oscilloscope */
     return 0;
 }
 void fm1_engine_pause(void) { fm1_web_pause(); }

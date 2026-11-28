@@ -21,6 +21,9 @@ jobs:
             tests/test_algo.c app/ghostline/gls_core.c web/synth/dx7math.c web/synth/fixed.c -lm -o test_algo
           ./test_algo | tee algo.log
           grep -q "ALL ALGO TESTS PASSED" algo.log
+          cc -std=c99 -Wall -Wextra -Iapp/ghostline tests/test_intro.c app/ghostline/gls_intro.c app/ghostline/gls_intro_image.c -o test_intro
+          ./test_intro | tee intro.log
+          grep -q "ALL TESTS PASSED" intro.log
 
   firmware:
     runs-on: windows-latest

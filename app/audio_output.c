@@ -2,6 +2,10 @@
 #include "audio_output.h"
 #include "fm1_engine_control.h"
 #include "fm1_audio_io.h"
+#include "ghostline/gls_scope.h"
+
+int8_t gls_scope_buf[GLS_SCOPE_LEN];
+volatile uint32_t gls_scope_head;
 
 static unsigned output_gain;
 static int32_t usb_pcm[FM1_BLOCK_WORDS] __attribute__((aligned(32)));
@@ -44,5 +48,6 @@ FM1_AUDIO_CODE void fm1_output_mix(int32_t *output)
             output[i] = value > 8388607 ? 8388607 : value < -8388608 ? -8388608 : value;
         }
     }
+    gls_scope_feed(output);   /* GHOSTLINE: perform-screen oscilloscope */
     (void)fm1_usb_audio_write(output, FM1_BLOCK_FRAMES);
 }

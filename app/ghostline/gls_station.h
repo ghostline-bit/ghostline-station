@@ -2,11 +2,10 @@
  *
  * GHOSTLINE STATION: firmware layer for the M-VAVE FM-1 (on fm1_open V14).
  *
- * 1. Gamma-style keyboard: 7 chord keys, 9 melody keys, 11 modifier keys.
- *    Every key is in key. You cannot play a wrong note.
- * 2. Harmony lock: every step of every pitched sequence is quantized so the
- *    four tracks always work together (SCALE or CHORD level).
- * 3. A 4-track sequencer layout:
+ * 1. Chord keyboard, on at power-on: 7 chord keys, 9 melody keys, 11
+ *    modifier keys. Every key is in key. You cannot play a wrong note.
+ * 2. Harmony lock for external MIDI and the chromatic keyboard (HOME + SCL).
+ * 3. Track layout (v2 has no sequencer: the tracks are played live):
  *      T1 BASS    DX7 mono  : chord roots, low, Wendy Carlos territory
  *      T2 CHORDS  DX7 poly  : defines the harmony for the other tracks
  *      T3 MELODY  DX7 poly  : scale melodies and the Omnichord harp
@@ -79,11 +78,22 @@ int gls_algo_turn(unsigned track, int delta);
  * The preset browser and the PRESETS knob then use the user projects. */
 #define GLS_FACTORY_DEMOS 0
 
+/* ---- Perform screen (v2: no sequencer) --------------------------------------
+ * Knobs on the perform screen: SELECT mode, ALGO algorithm (chords + melody),
+ * PRESETS voice (chords + melody), K1 HAUNT, K2 BIRDS, K3 STRUM, K4 SPREAD. */
+#define GLS_SEQUENCER 0
+#define GLS_BIRDS_MAX 16U
+int gls_mode_turn(int delta);                  /* 1 done, 0 retry */
+int gls_voice_turn(int delta);
+unsigned gls_birds_level(void);
+unsigned gls_strum_level(void);                /* ms */
+unsigned gls_spread_level(void);               /* 0 close, 1 open, 2 wide */
+const char *gls_chord_text(void);              /* last chord symbol, "" before the first */
+unsigned gls_chord_sounding(void);
+
 /* ---- Key, mode and layout ------------------------------------------------ */
-void gls_set_key(unsigned key, unsigned mode); /* conforms when locked */
+void gls_set_key(unsigned key, unsigned mode);
 int gls_four_track_setup(void);                /* 0, or first firmware error */
-/* Notice text, e.g. "C MINOR  Cm7  CHORD". Nonzero when it changed. */
-int gls_status(char out[24]);
 const struct gls_state *gls_state_get(void);
 
 #endif
