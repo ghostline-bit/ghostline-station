@@ -1,0 +1,87 @@
+# Ghostline Station
+
+Custom firmware layer for the M-VAVE FM-1, built on M-VAVE's official open firmware **fm1_open V14** (GPL-3.0).
+You can't play a wrong note on it, and every step of every sequence stays in harmony with the others.
+
+## What it does
+
+### 1. Chord keyboard (HOME + SCL toggles it)
+
+| Keys | Role |
+|---|---|
+| White F3 to E4 (7 keys) | The 7 chords of the current key, I to vii. The bass root plays on T1 at the same time |
+| White F4 to G5 (9 keys) | Melody: scale notes only, on T3 (7 degrees + octave + 9th). OCT-/OCT+ shift the octave |
+| F#3 / G#3 / A#3 | Hold for 7th / sus4 / add9 |
+| C#4 | Flip major/minor (borrowed chord, e.g. G instead of Gm in C minor) |
+| D#4 | Hold for the next inversion up |
+| F#4 | Harp: Omnichord sweep of the chord's tones on T3 |
+| G#4 | Latch: the chord keeps sounding after you let go |
+| A#4 / C#5 | Key down / key up |
+| D#5 / F#5 | Previous / next mode |
+
+Modes: major, minor, dorian, phrygian, lydian, mixolydian, harmonic minor, Messiaen mode 2, Messiaen mode 3.
+
+Knobs (overview page, keyboard mode on): **K1** voicing spread (close, open, wide), **K2** strum time (0 to 150 ms), **K3** brightness (filter on T2 and T3), **K4** Martenot vibrato depth on T3.
+
+Built-in voice leading: each new chord picks the inversion that moves the fewest semitones from the last one. That makes C minor, i-VI-III-VII sound smooth, with one or two voices moving per change.
+
+### 2. Harmony lock (HOME + ENV cycles FREE / SCALE / CHORD, default CHORD)
+
+- **SCALE:** every note on T1, T2 and T3 is moved into the key.
+- **CHORD:** T2 sets the harmony. On every beat (each 4th step) the bass plays the root of the chord in force at that step, and the melody plays a chord tone. Between beats, the bass stays on chord tones and the melody on scale tones.
+
+The playback engine is a closed SDK library (`libfm1_engine.a`), so the lock covers every way a note can get into the sequencer:
+
+- The panel keys. Even the normal chromatic keyboard is snapped while the lock is on.
+- Step recording. After each take, the steps are conformed.
+- Knob step editing. A note moves by scale degrees, not semitones.
+- External MIDI on the T1 to T3 channels (DIN, USB, BLE). MIDI thru stays untouched.
+- Key or mode changes. The whole pattern is re-conformed.
+- Project loads. The key is detected first, then the minimum number of steps is moved.
+
+Conforming is a normal edit, so HOME + SAVE (undo) reverts it.
+
+### 3. The 4-track sequencer (`gls_four_track_setup()`)
+
+| Track | Engine | Steps | Job |
+|---|---|---|---|
+| T1 BASS | DX7 mono | 64 | Chord roots, low register (E1 to D#2) |
+| T2 CHORDS | DX7 poly | 64 | Sets the harmony |
+| T3 MELODY | DX7 poly | 64 | Melody and harp, delayed sine vibrato |
+| T4 PERC | 808 | 16 | Drums, tribal, gongs (unpitched, not locked) |
+| T5 to T8 | OFF | | Engines released |
+
+Optimizations:
+- **Tracks 5 to 8 are set OFF.** Their engines are released, so CPU and voices go to the four tracks you use.
+- **T1 to T3 all run 64 steps** (4 bars of 16ths), so step N of the bass, chords and melody always lines up. The drums loop every bar.
+- **Chord shapes are reused.** The firmware stores chords in a 16-slot table of shapes. Voice leading favors shapes already in use, so a long session doesn't run out of slots: in tests, 400 random chords fit in 12 slots.
+- **Light on the hardware.** No heap in the audio path, no floating point, all scale tables in flash. Measured with an x86 build, so treat these as estimates: about 11 KB of code and 704 bytes of RAM. Every stack frame is under 400 bytes, against the build's 2560-byte limit. The conform pass borrows about 6 KB temporarily, in the control task only.
+
+## Files
+
+```
+app/ghostline/gls_core.[ch]      harmony engine: scales, chords, voice leading, lock, key detection (pure C99)
+app/ghostline/gls_station.[ch]   FM-1 layer: keyboard, knobs, lock triggers, MIDI filter, 4-track setup
+patches/screen.c.patch           hooks: toggles, keyboard, knobs, notice line, scale step edits
+patches/midi_router.c.patch      external MIDI quantize
+patches/project.c.patch          key detection + lock after project load/import
+tests/test_gls.c                 desktop tests for the engine
+```
+
+## Build
+
+1. Get the matching "Source + SDK" kit for V14 from the M-VAVE workbench (open.m-vave.com/fm1-workbench), or clone `github.com/m-vave/fm1_open`.
+2. Copy `app/ghostline/` into its `app/` folder. The build compiles everything under `app/` automatically.
+3. Apply the patches from the kit root: `patch -p1 < patches/screen.c.patch` (same for the other two).
+4. Build on Windows with the JieLi toolchain 2.5.3, as the fm1_open README describes: `./sdk/Build.ps1 -FirmwareOnly -Toolchain 'C:\JL\pi32'`.
+5. Back up your projects, voices and samples, then flash through the workbench.
+
+Tests on any computer: `cc -std=c99 -Wall -Iapp/ghostline tests/test_gls.c app/ghostline/gls_core.c -o test && ./test`
+
+## Status and things to check on the device
+
+- The engine passes its tests on desktop. The firmware files compile cleanly against the real SDK headers, but this has **not been flashed or played on an FM-1 yet**.
+- Check that HOME + SCL and HOME + ENV don't collide with a shortcut on some page.
+- On a project that uses T4 for pitched notes, `gls_four_track_setup()` switches T4 to the 808 and clears T4's melodic steps. Run it on a fresh project. It isn't bound to a button yet: call it from an ACTIONS menu entry.
+- Key, mode and lock level reset at power-on to C minor and CHORD. Loading a project detects its key, so it won't be forced into C minor.
+- Licence: fm1_open is GPL-3.0, so a firmware you sell or distribute must ship with its full source.

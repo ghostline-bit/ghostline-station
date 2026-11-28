@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
+#include "ghostline/gls_station.h"
 #include "instrument.h"
 #include "fm1_engine_control.h"
 #include <string.h>
@@ -321,7 +322,11 @@ void fm1_app_midi_received(unsigned source, const uint8_t *m, size_t n)
     if (source >= 3 || !m || !n || n > 3) return;
     unsigned clock = m[0] == 0xf8 || m[0] == 0xfa || m[0] == 0xfb || m[0] == 0xfc || m[0] == 0xf2;
     if (clock && !groove_midi_clock_accept(source, m[0])) return;
-    (void)fm1_midi_post(m, n);
+    /* GHOSTLINE STATION: external notes for T1..T3 are quantized into key.
+     * Thru below still forwards the original message untouched. */
+    uint8_t q[3] = {m[0], n > 1 ? m[1] : 0, n > 2 ? m[2] : 0};
+    gls_station_midi_filter(q, n);
+    (void)fm1_midi_post(q, n);
     if (m[0] == 0xff) enqueue(2, 0, (config.flags | config.thru) & 7U, 0xff, 0, 0);
     if (((config.thru >> 3) & 3U) == source && m[0] != 0xff && (m[0] < 0xf0 || clock)) {
         unsigned ports = config.thru & 7U & ~(1U << source) & fm1_midi_output_ports();

@@ -3,6 +3,7 @@
 #include "fm_patch.h"
 #include "version.h"
 #include "fm1_engine_control.h"
+#include "ghostline/gls_station.h"
 #include <string.h>
 enum {
     BACK = 0x0000,
@@ -171,6 +172,9 @@ static unsigned step_follow = 1, transport_seen;
 static const char *notice;
 static uint32_t notice_until;
 static char master_notice[24];
+/* GHOSTLINE STATION: notice text and K1..K4 taken from the page in keyboard mode. */
+static char gls_notice[24];
+static int16_t gls_knob[4];
 static unsigned step_first(const struct groove_view *v)
 {
     return ((step_follow && v->playing ? v->play_step : cursor) % v->sequence_length) & ~15U;
@@ -600,7 +604,7 @@ static void step_adjust(unsigned bank, const int16_t *encoders, uint32_t now)
             }
         } else if (!groove_pad_count(track)) {
             struct groove_view v = {0}; groove_get_view(track, cursor, &v);
-            groove_sequence_edit(track, cursor, (unsigned)clamp((int)v.step.note + encoders[2 + i], 0, 127), v.step.velocity);
+            groove_sequence_edit(track, cursor, gls_lock_step(track, v.step.note, encoders[2 + i]), v.step.velocity);
         }
     }
 }
@@ -1761,6 +1765,7 @@ void groove_screen_init(void)
     transport_seen = 0;
     notice = NULL;
     octave = 0;
+    gls_station_init(post);
     source_preview = action = action_confirm = tone_clip_ready = 0;
     seq_page = arp_page = 0;
     memset(midi_seen, 0, sizeof midi_seen);
@@ -1902,7 +1907,20 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
         writing = glo_down = glo_used = project_reload = edit_down = edit_long = 0;
         arp_down = arp_long = seq_down = rec_down = 0;
         groove_edit_record(0, track, cursor);
+        (void)gls_keys_release_all();
         return 1;
+    }
+    /* GHOSTLINE STATION: HOME + SCL toggles the chord keyboard,
+     * HOME + ENV cycles the harmony lock (FREE / SCALE / CHORD). */
+    if ((controls->buttons & BUTTON(HOME)) && (pressed & BUTTON(SCL))) {
+        blocked_keys |= controls->keys;
+        if (!release_keys()) return 0;
+        if (!gls_keys_set_active(!gls_keys_active())) return 0;
+        goto controls_done;
+    }
+    if ((controls->buttons & BUTTON(HOME)) && (pressed & BUTTON(ENV))) {
+        gls_lock_cycle();
+        goto controls_done;
     }
     /* A project received over MIDI can replace the current instrument while
      * its editor is open. Leave editors that cannot apply to the new source. */
@@ -2454,7 +2472,7 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
                         if (selected.step.velocity) selected_note = selected.step.note;
                         if (controls->encoders[4]) {
                             step_follow = 0;
-                            selected_note = (unsigned)clamp((int)selected_note + controls->encoders[4], 0, 127);
+                            selected_note = gls_lock_step(track, selected_note, controls->encoders[4]);
                             if (selected.step.velocity) {
                                 groove_sequence_edit(track, cursor, selected_note, selected.step.velocity);
                                 groove_get_view(track, cursor, &selected);
@@ -2536,8 +2554,16 @@ controls_done:
                 else toggle_step(first + i);
             }
     }
+    if (gls_keys_active()) {
+        /* GHOSTLINE STATION chord keyboard replaces the chromatic loop. */
+        int16_t knob[4];
+        memcpy(knob, gls_knob, sizeof knob);
+        memset(gls_knob, 0, sizeof gls_knob);
+        if (mode) return gls_keys_release_all();
+        return gls_keys_poll(keys, octave, knob, now);
+    }
     for (unsigned key = 0; key < 27; ++key) {
-        unsigned note = groove_key_note(track, key, octave);
+        unsigned note = gls_lock_note(track, groove_key_note(track, key, octave));
         if (key_note[key] != 0xff &&
             (mode || !(keys & (1U << key)) ||
              (key_note[key] != note && !(project_keys & (1U << key))) || key_track[key] != track)) {
@@ -2566,6 +2592,17 @@ void groove_screen_control(void)
     struct fm1_controls controls;
     fm1_controls_read(&controls);
     uint32_t now = fm1_millis(), key_down = controls.keys & ~previous_keys;
+    /* GHOSTLINE STATION: in keyboard mode on the overview, K1..K4 belong to
+     * the chord keyboard (spread, strum, brightness, vibrato). */
+    if (gls_keys_active() && page == OVERVIEW) {
+        for (unsigned i = 0; i < 4; ++i) { gls_knob[i] += controls.encoders[2 + i]; controls.encoders[2 + i] = 0; }
+        controls.encoders[1] = 0;
+    }
+    gls_station_tick(now);
+    if (gls_status(gls_notice) && (!notice || notice == gls_notice || (int32_t)(now - notice_until) >= 0)) {
+        notice = gls_notice;
+        notice_until = now + 1500U;
+    }
     unsigned master_changed = groove_master_update(controls.knob);
     if (master_changed && (!notice || notice == master_notice || (int32_t)(now - notice_until) >= 0)) {
         unsigned level = fm1_engine_output_level();

@@ -5,6 +5,7 @@
  * overlap a legacy sample bank before changing Flash. */
 #include "instrument.h"
 #include "tuning_hook.h"
+#include "ghostline/gls_station.h"
 #include "fm_patch.h"
 #include <stddef.h>
 #include <stdlib.h>
@@ -607,8 +608,10 @@ int groove_project_load_slot(unsigned slot)
         settings_mark();
         settings_changed -= 1500U;
     }
-    if (!r)
+    if (!r) {
         groove_project_clean();
+        gls_station_project_loaded(); /* GHOSTLINE STATION: detect key, then lock */
+    }
     return r;
 }
 
@@ -643,6 +646,7 @@ int groove_project_import(const uint8_t *bytes, unsigned length)
         else
             tuning_zero();
         groove_project_touch();
+        gls_station_project_loaded(); /* GHOSTLINE STATION: detect key, then lock */
     }
     return r;
 }
