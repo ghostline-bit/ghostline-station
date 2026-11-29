@@ -1882,6 +1882,20 @@ void groove_screen_tap(uint32_t now)
     notice = bpm < 0 ? "TAP: EXTERNAL MIDI CLOCK" : bpm ? "TAP TEMPO APPLIED" : "TAP AGAIN / HOME+SEQ";
     notice_until = now + 1500U;
 }
+#if !GLS_SEQUENCER
+/* GHOSTLINE v2.2: the percussion and the arpeggiator run on the step clock.
+ * With the clock source on MIDI and no clock arriving (the DAW is stopped or
+ * not connected), PLAY and ARP would do nothing at all. Fall back to the
+ * internal clock and say so; HOME+GLO, K4 CLOCK turns MIDI sync back on. */
+static void gls_clock_fallback(uint32_t now)
+{
+    struct groove_view v = {0};
+    groove_get_view(GLS_T_DRUMS, 0, &v);
+    if (v.clock_mode != GROOVE_CLOCK_MIDI || v.clock_state == GROOVE_CLOCK_LOCKED) return;
+    groove_settings_clock(GROOVE_CLOCK_INTERNAL);
+    notice = "NO MIDI CLOCK: INTERNAL CLOCK"; notice_until = now + 3000U;
+}
+#endif
 static int apply_controls(const struct fm1_controls *controls, uint32_t now,
                           const struct fm1_ble_status *ble)
 {
@@ -1904,6 +1918,9 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
     if (!(controls->buttons & BUTTON(ARP))) arp_down = arp_long = 0;
     if (pressed & BUTTON(ARP)) {
         arp_down = 1; arp_long = 0; arp_ms = now;
+#if !GLS_SEQUENCER
+        if (page == OVERVIEW) track = GLS_T_CHORDS;   /* a SELECT turn on the ARP page may have moved it */
+#endif
     }
     if (!(controls->buttons & BUTTON(EDIT))) edit_down = edit_long = 0;
     if (!(controls->buttons & BUTTON(SEQ))) seq_down = 0;
@@ -1945,7 +1962,10 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
     if (page == OVERVIEW && !(controls->buttons & BUTTON(HOME))) {
         if (pressed & BUTTON(GLO)) perf_layer = perf_layer == LAYER_LEVELS ? LAYER_SOUND : LAYER_LEVELS;
         if (pressed & BUTTON(SEQ)) perf_layer = perf_layer == LAYER_PERC ? LAYER_SOUND : LAYER_PERC;
-        if ((pressed & BUTTON(PLAY)) && !post((uint8_t)gls_perc_play(), 0, 0, 1)) return 0;
+        if (pressed & BUTTON(PLAY)) {
+            gls_clock_fallback(now);
+            if (!post((uint8_t)gls_perc_play(), 0, 0, 1)) return 0;
+        }
         pressed &= ~(BUTTON(GLO) | BUTTON(SEQ) | BUTTON(PLAY));
     }
     if (page != OVERVIEW) perf_layer = LAYER_SOUND;
@@ -2082,6 +2102,9 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
         groove_arp_set(track, !groove_arp_enabled(track));
         notice = groove_arp_enabled(track) ? "ARP ON / HOLD ARP FOR SETTINGS" : "ARP OFF / LIVE KEYS";
         notice_until = now + 2000U;
+#if !GLS_SEQUENCER
+        if (groove_arp_enabled(track)) gls_clock_fallback(now);
+#endif
     }
 #if GLS_SEQUENCER
     if (pressed & BUTTON(REC)) {

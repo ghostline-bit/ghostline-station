@@ -13,6 +13,7 @@
  * Layers (v2.1): SON (HAUNT, OISEAUX, STRUM, SPREAD); GLO opens NIVEAUX
  * (bass, chords, melody, percussion levels); SEQ opens PERCUSSION (style,
  * density, tempo, variation). PLAY starts and stops the percussion.
+ * ARP (v2.2) arpeggiates the chords; "ARP" shows on the voice line.
  *
  * Every field has its own damage signature, so a still screen costs nothing
  * and the scope only repaints its own bands. */
@@ -25,7 +26,7 @@ enum { SCOPE_W = 120, SCOPE_TOP = 72, SCOPE_H = 112, SCOPE_MID = SCOPE_TOP + SCO
 
 struct perform_frame {
     uint8_t mode, key, haunt, birds, strum, spread, program, alg, sounding;
-    uint8_t layer, style, density, variation, playing, level[4];
+    uint8_t layer, style, density, variation, playing, arp, level[4];
     uint16_t tempo;
     int8_t octave;
     char name[11], chord[12];
@@ -66,6 +67,7 @@ static __attribute__((noinline)) void perform_capture(void)
     perf.style = (uint8_t)gls_perc_style(); perf.density = (uint8_t)gls_perc_density();
     perf.variation = (uint8_t)gls_perc_variation();
     perf.playing = frame_views[GLS_T_DRUMS].playing != 0;
+    perf.arp = (uint8_t)groove_arp_enabled(GLS_T_CHORDS);
     perf.tempo = frame_views[GLS_T_DRUMS].tempo;
     for (unsigned i = 0; i < 4; ++i) perf.level[i] = frame_views[i].volume;
     flats(perf.chord, gls_chord_text(), sizeof perf.chord);
@@ -206,7 +208,8 @@ static __attribute__((noinline)) void perform_draw(void)
     }
     /* Voice line, or a system notice. */
     sig = notice ? signature(0x44000000U, notice, (unsigned)strlen(notice))
-                 : signature(perf.alg | (perf.program << 5) | ((uint32_t)perf.playing << 12) | ((uint32_t)perf.tempo << 13), perf.name, 10);
+                 : signature(perf.alg | (perf.program << 5) | ((uint32_t)perf.playing << 12) | ((uint32_t)perf.tempo << 13) |
+                             ((uint32_t)perf.arp << 31), perf.name, 10);
     if (cache->hint_cache != sig) {
         cache->hint_cache = sig;
         paint_fill(0, 188, 240, 22, BACK);
@@ -222,6 +225,7 @@ static __attribute__((noinline)) void perform_draw(void)
                 text(236U - 6U * (unsigned)strlen(bpm), 200, bpm, 1, GHOST, BACK);
             }
             text(40, 192, perf.name, 2, TEXT, BACK);
+            if (perf.arp) text(166, 190, "ARP", 1, GHOST, BACK);
         }
     }
     /* Four bars: what K1..K4 hold. */

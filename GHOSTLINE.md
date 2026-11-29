@@ -30,6 +30,7 @@ Turn any control and its value fills the centre of the screen for 1.4 s; ALGO an
 | K4 | SPREAD: close, open, wide (starts wide) |
 | OCT- / OCT+ | Melody octave |
 | HOME | Project list (HOME again returns); HOME + PLAY still stops every note |
+| ARP (v2.2) | Tap: arpeggiator on the chords ("ARP" on the voice line), tap again to stop. Hold: rate, direction, octaves, gate, swing, hold. With the latch (G#4) the arpeggio keeps going |
 | EDIT, FX, ENV, LFO, SCL | The original DX7 and effect editors, on the chords track |
 
 ### Layers (v2.1)
@@ -43,6 +44,10 @@ The four knobs K1..K4 have three layers; the bars at the bottom show which one i
 | SEQ (tap again to go back) | PERCUSSION | style | density | tempo | variation |
 
 The MIX page (mute/solo tiles) no longer opens from the perform screen: a level at 0 mutes a voice, for example to record the percussion and the voices on separate takes in Ableton.
+
+### Clock fallback (v2.2)
+
+The percussion and the arpeggiator both run on the engine's step clock. When the clock source is MIDI (HOME + GLO, K4 CLOCK; changing the clock source on that page also selects it) and no MIDI clock is arriving, they used to do nothing at all, with nothing on screen. Now PLAY and ARP switch back to the internal clock in that case and say so ("NO MIDI CLOCK: INTERNAL CLOCK"). With the DAW playing and sending clock, sync is kept. To sync again later, set K4 CLOCK back to MIDI.
 
 ### Percussion mode (v2.1)
 
@@ -184,5 +189,6 @@ The other test commands are in the workflow file.
 ## Status
 
 - v2.1 is installed and played on an FM-1 (device FM-1_8000014, from stock V15).
+- v2.2 (branch `v2.2-perc-arp`): clock fallback for PLAY and ARP, ARP on the perform screen. Not yet tried on the device.
 - Not yet checked with a DAW: MIDI clock sync of the percussion.
 - Licence: fm1_open is GPL-3.0, so a firmware you share must ship with its full source. This repository is that source.
