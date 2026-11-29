@@ -7,6 +7,7 @@
 #include "ghostline/gls_scope.h"
 #include "ghostline/gls_perc.h"
 #include "ghostline/gls_intro.h"
+#include "ghostline/gls_backdrop.h"
 #include <string.h>
 enum {
     BACK = 0x0000,
@@ -40,6 +41,9 @@ static uint16_t paint_pixels[FM1_SCREEN_WIDTH * PAINT_ROWS];
 static uint8_t paint_left[PAINT_BANDS], paint_right[PAINT_BANDS];
 static unsigned paint_rendering, paint_top, paint_next, paint_x, paint_end;
 static uint32_t paint_priority;
+/* GHOSTLINE v2.2: on the perform screen the black background is the moving
+ * backdrop picture (gls_backdrop.c), so text and the scope sit on top of it. */
+static unsigned backdrop_on;
 static struct fm1_ble_status frame_ble;
 static struct fm1_bluetooth_status frame_radio;
 static unsigned frame_radio_flags, frame_radio_role;
@@ -65,7 +69,8 @@ static __attribute__((noinline)) void paint_fill(unsigned x, unsigned y, unsigne
     unsigned end = y + h < paint_top + PAINT_ROWS ? y + h : paint_top + PAINT_ROWS;
     for (unsigned row = first; row < end; ++row)
         for (unsigned col = x; col < right; ++col)
-            paint_pixels[(row - paint_top) * (paint_end - paint_x) + col - paint_x] = color;
+            paint_pixels[(row - paint_top) * (paint_end - paint_x) + col - paint_x] =
+                color == BACK && backdrop_on ? gls_backdrop_pixel(col, row) : color;
 }
 static const uint8_t punctuation[][6] = {
     {45,8,8,8,8,8}, {47,0x60,0x18,6,1,0}, {43,8,8,0x3e,8,8},
@@ -121,7 +126,8 @@ static void text(unsigned x, unsigned y, const char *s, unsigned scale, uint16_t
             uint16_t *pixel = paint_pixels + (row - paint_top) * stride + first_col - paint_x;
             for (unsigned col = first_col; col < end_col; ++col) {
                 unsigned column = (col - x) / scale;
-                *pixel++ = column < 5U && (shape[column] & mask) ? color : background;
+                *pixel++ = column < 5U && (shape[column] & mask) ? color
+                         : background == BACK && backdrop_on ? gls_backdrop_pixel(col, row) : background;
             }
         }
     }
@@ -1384,6 +1390,7 @@ static __attribute__((noinline, cold, minsize)) void boot_draw(void)
 static void draw_page_body(const struct fm1_ble_status *ble)
 {
     unsigned visible = boot_active ? STARTUP : glo_down && glo_used ? MIX : page;
+    backdrop_on = visible == OVERVIEW;
     if (visible != cache->shown_page) {
         cache->shown_page = visible;
         paint_fill(0, 0, 240, 240, BACK);
@@ -1678,6 +1685,21 @@ static void draw(const struct fm1_ble_status *ble)
     else if (visible == OVERVIEW && !boot_active) {
         groove_fm_copy(GLS_T_CHORDS, frame_patch, &frame_controls);
         perform_capture();
+        /* The backdrop moves in steps: a new frame repaints the whole screen,
+         * without taking priority over knob feedback. */
+        static uint32_t backdrop_step = ~0U;
+        uint32_t step = frame_time / GLS_BACKDROP_FRAME_MS;
+        if (step != backdrop_step) {
+            backdrop_step = step;
+            struct gls_backdrop_in b = {frame_time, perf.haunt * 255U / GLS_HAUNT_MAX, perf.birds * 255U / GLS_BIRDS_MAX,
+                                        perf.strum * 255U / 150U, perf.spread, 0, perf.sounding};
+            if (perf.playing && perf.tempo) {
+                unsigned left = 255U - (unsigned)((uint64_t)frame_time * perf.tempo % 60000U * 255U / 60000U);
+                b.beat = left * left / 255U;
+            }
+            gls_backdrop_frame(&b);
+            for (unsigned i = 0; i < PAINT_BANDS; ++i) { paint_left[i] = 0; paint_right[i] = FM1_SCREEN_WIDTH; }
+        }
     }
     /* Merge new damage with unfinished bands. Input can replace a pending
      * frame; no stale queue of old encoder positions needs to be displayed. */

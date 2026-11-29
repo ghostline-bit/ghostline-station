@@ -24,6 +24,9 @@ jobs:
           cc -std=c99 -Wall -Wextra -Iapp/ghostline tests/test_intro.c app/ghostline/gls_intro.c app/ghostline/gls_intro_image.c -o test_intro
           ./test_intro | tee intro.log
           grep -q "ALL TESTS PASSED" intro.log
+          cc -std=c99 -Wall -Wextra -Iapp/ghostline tests/test_backdrop.c app/ghostline/gls_backdrop.c app/ghostline/gls_backdrop_image.c -o test_backdrop
+          ./test_backdrop | tee backdrop.log
+          grep -q "backdrop: all checks passed" backdrop.log
           clang -std=gnu99 -Wall -Wextra -DFM1_HOST_TEST -Iweb/synth -Iweb/engine -Ithird_party/synth -Iapp/synth -Iapp -Isdk/include -Iapp/ghostline \
             tests/test_perc.c app/ghostline/gls_perc.c app/ghostline/gls_perc_voices.c app/ghostline/gls_core.c -o test_perc
           ./test_perc | tee perc.log
