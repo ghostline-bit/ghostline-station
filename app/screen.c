@@ -2720,7 +2720,7 @@ void groove_screen_control(void)
             groove_track_role(GLS_T_GONG) != GROOVE_TRACK_NORMAL || groove_source_type(GLS_T_GONG) != GROOVE_DX7 ||
             groove_track_role(GLS_T_METAL) != GROOVE_TRACK_NORMAL || groove_source_type(GLS_T_METAL) != GROOVE_DX7)
             (void)gls_four_track_setup();
-        else (void)gls_perc_setup();
+        else { for (unsigned t = 0; t < 3; ++t) gls_soften(t); (void)gls_perc_setup(); }
     }
     gls_perc_tick();
     struct fm1_ble_status ble = {0};

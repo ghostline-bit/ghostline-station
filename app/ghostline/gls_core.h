@@ -122,6 +122,15 @@ extern const uint8_t gls_dx7_carriers[32];
 void gls_algo_levels(const uint8_t base[6], unsigned base_alg, unsigned new_alg, uint8_t out[6]);
 enum { GLS_ALGO_CARRIER_FLOOR = 82, GLS_ALGO_MOD_CAP = 78 };
 
+/* ---- Soft notes (anti-click) -------------------------------------------
+ * On an expanded 156-byte DX7 voice: caps the carriers' attack rate (R1) at
+ * `attack_max` and release rate (R4) at GLS_SOFT_RELEASE, and turns
+ * oscillator key sync on, so a note neither starts nor stops with a click.
+ * The ADSR overlay (ENV page) then shapes the note inside that envelope.
+ * Returns 1 if the voice changed. */
+enum { GLS_SOFT_ATTACK = 85, GLS_SOFT_RELEASE = 60 };
+unsigned gls_soften_patch(uint8_t patch[156], unsigned attack_max);
+
 /* ---- Harmony lock ------------------------------------------------------
  * Pitch-class masks: bit n set = pitch class n (C = bit 0) is allowed. */
 enum gls_lock { GLS_LOCK_OFF, GLS_LOCK_SCALE, GLS_LOCK_CHORD, GLS_LOCKS };

@@ -75,6 +75,9 @@ unsigned gls_haunt_level(void);
  * every algorithm is audible (gls_algo_levels). Returning to the algorithm
  * the sound was made for restores its levels exactly. -1 if not a DX7 track. */
 int gls_algo_turn(unsigned track, int delta);
+/* Soft notes: gls_soften_patch on a loaded DX7 track (attack kept on T5..T6).
+ * Run on setup, voice changes and project loads. */
+void gls_soften(unsigned track);
 
 /* Factory demo projects (app/presets.c): off, to fit the FM1 flash layout.
  * The preset browser and the PRESETS knob then use the user projects. */

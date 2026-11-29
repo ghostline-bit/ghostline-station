@@ -281,6 +281,7 @@ GLS_SMALL static void load_voice(unsigned track, unsigned voice)
 {
     uint8_t patch[156];
     groove_fm_unpack(patch, gls_perc_voices[voice]);
+    (void)gls_soften_patch(patch, 99);           /* keep the strike, soften the cut */
     (void)groove_fm_import(track, patch);
 }
 

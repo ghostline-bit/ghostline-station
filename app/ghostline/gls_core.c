@@ -66,6 +66,19 @@ const uint8_t gls_dx7_carriers[32] = {
     0x01, 0x01, 0x19, 0x0b, 0x1b, 0x1d, 0x1b, 0x1f, 0x1f, 0x0b, 0x0b, 0x25, 0x17, 0x27, 0x1f, 0x3f};
 
 
+GLS_SMALL unsigned gls_soften_patch(uint8_t patch[156], unsigned attack_max)
+{
+    unsigned carriers = gls_dx7_carriers[patch[134] & 31U], changed = !patch[136];
+    patch[136] = 1;
+    for (unsigned k = 0; k < 6; ++k) {
+        if (!(carriers & (1U << k))) continue;
+        uint8_t *op = patch + (5U - k) * 21U;      /* OP k+1: R1..R4 at 0..3 */
+        if (op[0] > attack_max) { op[0] = (uint8_t)attack_max; changed = 1; }
+        if (op[3] > GLS_SOFT_RELEASE) { op[3] = GLS_SOFT_RELEASE; changed = 1; }
+    }
+    return changed;
+}
+
 GLS_SMALL void gls_algo_levels(const uint8_t base[6], unsigned base_alg, unsigned new_alg, uint8_t out[6])
 {
     base_alg &= 31U; new_alg &= 31U;

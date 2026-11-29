@@ -175,6 +175,23 @@ int main(void)
         for (unsigned pc = 0; pc < 12; ++pc) CHECK(scale & (1U << ((pc + 12 + delta[pc]) % 12)), "snap table pc %u", pc);
     }
 
+    /* Soft notes: carriers capped, modulators and sync handled, idempotent. */
+    for (unsigned alg = 0; alg < 32; ++alg) {
+        uint8_t p[156];
+        memset(p, 99, sizeof p);
+        p[134] = (uint8_t)alg; p[136] = 0;
+        CHECK(gls_soften_patch(p, GLS_SOFT_ATTACK), "alg %u: soften must change a hard voice", alg);
+        CHECK(p[136] == 1, "alg %u: key sync", alg);
+        for (unsigned k = 0; k < 6; ++k) {
+            const uint8_t *op = p + (5U - k) * 21U;
+            unsigned carrier = (gls_dx7_carriers[alg] >> k) & 1U;
+            CHECK(carrier ? op[0] == GLS_SOFT_ATTACK && op[3] == GLS_SOFT_RELEASE : op[0] == 99 && op[3] == 99,
+                  "alg %u op %u rates %u %u", alg, k + 1, op[0], op[3]);
+            CHECK(op[4] == 99 && op[16] == 99, "alg %u op %u levels untouched", alg, k + 1);
+        }
+        CHECK(!gls_soften_patch(p, GLS_SOFT_ATTACK), "alg %u: soften twice changes nothing", alg);
+    }
+
     printf("\n%s (%d failure%s)\n", failures ? "FAILED" : "ALL TESTS PASSED", failures, failures == 1 ? "" : "s");
     return failures != 0;
 }

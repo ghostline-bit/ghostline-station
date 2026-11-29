@@ -32,6 +32,10 @@ static int chord_key = -1;
 static unsigned latched, spread_acc, strum_ms;
 static struct gls_chord sounding;              /* chord notes intended to sound */
 static uint8_t bass_note = 0xff, melody_held[9];
+/* LATCH also holds melody and harp notes after the key is let go, like a
+ * sustain pedal lifted at each new chord. Oldest first; ours to release. */
+#define GLS_RING 6
+static uint8_t ring[GLS_RING], ring_count;
 static uint8_t harp_held[GLS_HARP_NOTES], harp_count;
 static struct gls_strum chord_strum, harp_strum;
 static uint32_t on_bits[GLS_PITCHED][4];        /* which notes we have turned on */
@@ -48,6 +52,8 @@ static unsigned tuned;
 static unsigned haunt, haunt_saved;
 static uint8_t haunt_fx[4], haunt_send[GLS_PITCHED][2], haunt_lfo[2][5];
 static void apply_tuning(void);
+static unsigned melody_holds(unsigned note);
+static void soften_live(void);
 
 /* Lock */
 static int8_t snap_delta[12];
@@ -123,7 +129,7 @@ GLS_SMALL static int lost(uint32_t keys)
     memset(melody_held, 0xff, sizeof melody_held);
     sounding.count = 0; bass_note = 0xff; harp_count = 0;
     chord_strum.count = harp_strum.count = 0;
-    chord_key = -1; latched = 0;
+    chord_key = -1; latched = 0; ring_count = 0;
     bird.n = bird.i = 0; bird.cur = 0xff;
     blocked |= keys;
     return 0;
@@ -141,7 +147,7 @@ GLS_SMALL int gls_keys_release_all(void)
     memset(melody_held, 0xff, sizeof melody_held);
     sounding.count = 0; bass_note = 0xff; harp_count = 0;
     chord_strum.count = harp_strum.count = 0;
-    chord_key = -1;
+    chord_key = -1; ring_count = 0;
     bird.n = bird.i = 0; bird.cur = 0xff;
     return 1;
 }
@@ -173,6 +179,34 @@ GLS_SMALL static int contains(const struct gls_chord *c, unsigned note)
 {
     for (unsigned i = 0; i < c->count; ++i) if (c->note[i] == note) return 1;
     return 0;
+}
+
+/* keep: let a released melody note ring (latched). !keep: stop it now (a
+ * ringing note is restarted by its key, or released without the latch). */
+GLS_SMALL static int ring_take(unsigned note, unsigned keep)
+{
+    unsigned j = 0;
+    for (unsigned i = 0; i < ring_count; ++i) if (ring[i] != note) ring[j++] = ring[i];
+    ring_count = (uint8_t)j;
+    if (!keep) return note_off(GLS_T_MELODY, note);
+    if (ring_count == GLS_RING) {
+        if (!note_off(GLS_T_MELODY, ring[0])) return 0;
+        memmove(ring, ring + 1, GLS_RING - 1); --ring_count;
+    }
+    ring[ring_count++] = (uint8_t)note;
+    return 1;
+}
+
+GLS_SMALL static int ring_release(unsigned harp)
+{
+    for (; harp && harp_count; --harp_count)
+        if (!note_off(GLS_T_MELODY, harp_held[harp_count - 1])) return 0;
+    while (ring_count) {
+        unsigned note = ring[ring_count - 1];
+        if (!melody_holds(note) && !note_off(GLS_T_MELODY, note)) return 0;
+        --ring_count;
+    }
+    return 1;
 }
 
 GLS_SMALL static int release_chord(void)
@@ -333,8 +367,11 @@ GLS_SMALL int gls_keys_poll(uint32_t keys, int octave, const int16_t knob[4], ui
 
     if (down & BIT(K_LATCH)) {
         latched = !latched;
-            if (!latched && !(keys & CHORD_MASK) && !release_chord()) return lost(keys);
-        if (!latched && !(keys & CHORD_MASK)) chord_key = -1;
+        if (!latched && !ring_release(!(keys & BIT(K_HARP)))) return lost(keys);
+        if (!latched && !(keys & CHORD_MASK)) {
+            if (!release_chord()) return lost(keys);
+            chord_key = -1;
+        }
     }
 
     /* Chords: the newest chord key wins; modifiers re-colour the held chord. */
@@ -342,6 +379,7 @@ GLS_SMALL int gls_keys_poll(uint32_t keys, int octave, const int16_t knob[4], ui
     for (unsigned i = 0; i < 7; ++i) if (down & BIT(chord_keys[i])) pressed = chord_keys[i];
     if (pressed >= 0) {
         chord_key = pressed;
+        if (!ring_release(latched && !(keys & BIT(K_HARP)))) return lost(keys); /* pedal lifted */
         if (!play_chord((unsigned)degree_of(pressed), mods, now)) return lost(keys);
     } else if (chord_key >= 0 && (up & BIT(chord_key))) {
         int other = -1;
@@ -367,7 +405,7 @@ GLS_SMALL int gls_keys_poll(uint32_t keys, int octave, const int16_t knob[4], ui
     }
     for (int note; (note = gls_strum_due(&harp_strum, now)) >= 0;)
         if (!note_on(GLS_T_MELODY, (unsigned)note, 90)) return lost(keys);
-    if (up & BIT(K_HARP)) {
+    if ((up & BIT(K_HARP)) && !latched) {
         for (unsigned i = 0; i < harp_count; ++i) if (!note_off(GLS_T_MELODY, harp_held[i])) return lost(keys);
         harp_count = 0; harp_strum.count = 0;
     }
@@ -377,11 +415,13 @@ GLS_SMALL int gls_keys_poll(uint32_t keys, int octave, const int16_t knob[4], ui
     for (unsigned i = 0; i < 9; ++i) {
         uint32_t b = BIT(melody_keys[i]);
         if ((up & b) && melody_held[i] != 0xff) {
-            if (!note_off(GLS_T_MELODY, melody_held[i])) return lost(keys);
+            unsigned note = melody_held[i];
             melody_held[i] = 0xff;
+            if (!ring_take(note, latched)) return lost(keys);
         }
         if (down & b) {
             unsigned note = gls_melody_note(&st, i, octave);
+            if (!ring_take(note, 0)) return lost(keys);  /* a ringing note restarts */
             if (!note_on(GLS_T_MELODY, note, 104)) return lost(keys);
             melody_held[i] = (uint8_t)note;
             if (!bird_call(note, now)) return lost(keys);
@@ -457,6 +497,7 @@ GLS_SMALL void gls_station_project_loaded(void)
      * gamelan and HAUNT would otherwise restore over it. */
     tuned = 0;
     haunt = haunt_saved = 0;
+    soften_live();
     apply_tuning();
 }
 
@@ -562,6 +603,23 @@ GLS_SMALL void gls_haunt_turn(int delta)
 
 unsigned gls_haunt_level(void) { return haunt; }
 
+/* Soft notes on a loaded DX7 track (gls_soften_patch). */
+GLS_SMALL void gls_soften(unsigned track)
+{
+    uint8_t was[156], soft[156];
+    struct groove_fm_controls controls;
+    if (groove_fm_copy(track, was, &controls)) return;
+    memcpy(soft, was, sizeof soft);
+    if (!gls_soften_patch(soft, track < GLS_PITCHED ? GLS_SOFT_ATTACK : 99U)) return;
+    for (unsigned i = 0; i < sizeof soft; ++i)
+        if (soft[i] != was[i]) groove_fm_edit(track, i, (int)soft[i] - (int)was[i]);
+}
+
+GLS_SMALL static void soften_live(void)
+{
+    for (unsigned t = 0; t < GLS_PITCHED; ++t) gls_soften(t);
+}
+
 /* ---- ALGO rebalance -------------------------------------------------------------
  * Levels are always computed from a snapshot taken on the algorithm the
  * sound was made for, so going back there restores it exactly. A level
@@ -610,6 +668,7 @@ GLS_SMALL int gls_voice_turn(int delta)
     if (!gls_keys_release_all()) return 0;
     groove_control_edit(GLS_T_CHORDS, delta, 0, 0);
     groove_control_edit(GLS_T_MELODY, delta, 0, 0);
+    gls_soften(GLS_T_CHORDS); gls_soften(GLS_T_MELODY);
     if (haunt) { haunt_lfo_snapshot(); haunt_apply(); }
     return 1;
 }
@@ -641,6 +700,7 @@ GLS_SMALL int gls_four_track_setup(void)
     fm_set(GLS_T_MELODY, DX_LFO_DELAY, 35);
     fm_set(GLS_T_MELODY, DX_LFO_PMD, 7);
     fm_set(GLS_T_MELODY, DX_LFO_PMS, 3);
+    soften_live();
     apply_tuning();
     return gls_perc_setup();
 }

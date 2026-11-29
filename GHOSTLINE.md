@@ -73,9 +73,11 @@ The sampler bank for v2, **GHOSTLINE TEMPLE**, is synthesized by `tools/ghostlin
 | C#4 | Flip major/minor (borrowed chord, e.g. G instead of Gm in C minor) |
 | D#4 | Hold for the next inversion up |
 | F#4 | Harp: Omnichord sweep of the chord's tones on T3 |
-| G#4 | Latch: the chord keeps sounding after you let go |
+| G#4 | Latch: the chord, melody and harp notes keep sounding after you let go (up to 6 melody notes ring; they are let go at the next chord, like a sustain pedal). Press again to release |
 | A#4 / C#5 | Key down / key up |
 | D#5 / F#5 | Previous / next mode |
+
+**Soft notes (v2.1).** The DX7 voices on T1..T3 are softened when they load (setup, PRESETS, project load, power-on): the carriers' attack rate is capped at 85 and their release rate at 60, and oscillator key sync is on, so a note neither starts nor stops with a click. The gong and metal voices keep their strike and get the soft release. Inside that envelope, the ENV page (ATTACK / DECAY / SUSTAIN / RELEASE, 0.1 to 2 s release) shapes each track; `gls_soften_patch` in `gls_core.c`, tested in `tests/test_gls.c`.
 
 Modes (15): major, minor, dorian, phrygian, lydian, mixolydian, harmonic minor; Messiaen's modes of limited transposition 2, 3, 4, 5, 6 and 7; and two Javanese gamelan scales, **pelog** and **slendro**.
 
