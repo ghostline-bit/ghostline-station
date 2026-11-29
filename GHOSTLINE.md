@@ -1,7 +1,9 @@
 # Ghostline Station
 
 Custom firmware layer for the M-VAVE FM-1, built on M-VAVE's official open firmware **fm1_open V14** (GPL-3.0).
-You can't play a wrong note on it, and every step of every sequence stays in harmony with the others.
+You can't play a wrong note on it.
+
+**To install it, see [INSTALL.md](INSTALL.md).** This file describes how it works and how it is built.
 
 ## Version 2: a perform instrument
 
@@ -91,37 +93,27 @@ Knobs (overview page, keyboard mode on): **K1** voicing spread (close, open, wid
 
 Built-in voice leading: each new chord picks the inversion that moves the fewest semitones from the last one. That makes C minor, i-VI-III-VII sound smooth, with one or two voices moving per change.
 
-### 2. Harmony lock (HOME + ENV cycles FREE / SCALE / CHORD, default CHORD)
+### 2. Harmony lock for external MIDI and the chromatic keyboard
 
-- **SCALE:** every note on T1, T2 and T3 is moved into the key.
-- **CHORD:** T2 sets the harmony. On every beat (each 4th step) the bass plays the root of the chord in force at that step, and the melody plays a chord tone. Between beats, the bass stays on chord tones and the melody on scale tones.
+Notes that come from outside the chord keyboard are snapped into the current key and mode: external MIDI on the T1 to T3 input channels (DIN, USB, BLE; each held note is remembered so its note-off matches even if the key changes meanwhile), and the normal chromatic keyboard. MIDI thru stays untouched. In v2 the lock is fixed at CHORD.
 
-The playback engine is a closed SDK library (`libfm1_engine.a`), so the lock covers every way a note can get into the sequencer:
+### 3. Track layout (`gls_four_track_setup()`)
 
-- The panel keys. Even the normal chromatic keyboard is snapped while the lock is on.
-- Step recording. After each take, the steps are conformed.
-- Knob step editing. A note moves by scale degrees, not semitones.
-- External MIDI on the T1 to T3 channels (DIN, USB, BLE). MIDI thru stays untouched.
-- Key or mode changes. The whole pattern is re-conformed.
-- Project loads. The key is detected first, then the minimum number of steps is moved.
+| Track | Engine | Job |
+|---|---|---|
+| T1 BASS | DX7 mono | Chord roots, low register |
+| T2 CHORDS | DX7 poly | The harmony |
+| T3 MELODY | DX7 poly | Melody, harp and bird calls, delayed sine vibrato |
+| T4 DRUMS | 808 | Percussion mode drums |
+| T5 GONG | DX7 | Percussion mode gongs, in key |
+| T6 METAL | DX7 | Percussion mode saron / kalimba / bowls, in key |
+| T7, T8 | OFF | Engines released |
 
-Conforming is a normal edit, so HOME + SAVE (undo) reverts it.
-
-### 3. The 4-track sequencer (`gls_four_track_setup()`)
-
-| Track | Engine | Steps | Job |
-|---|---|---|---|
-| T1 BASS | DX7 mono | 64 | Chord roots, low register (E1 to D#2) |
-| T2 CHORDS | DX7 poly | 64 | Sets the harmony |
-| T3 MELODY | DX7 poly | 64 | Melody and harp, delayed sine vibrato |
-| T4 PERC | 808 | 16 | Drums, tribal, gongs (unpitched, not locked) |
-| T5 to T8 | OFF | | Engines released |
-
-Optimizations:
-- **Tracks 5 to 8 are set OFF.** Their engines are released, so CPU and voices go to the four tracks you use.
-- **T1 to T3 all run 64 steps** (4 bars of 16ths), so step N of the bass, chords and melody always lines up. The drums loop every bar.
+- **Tracks 7 and 8 are set OFF.** Their engines are released, so CPU and voices go to the tracks you use.
+- **The percussion runs on the engine's step clock**, hidden: patterns are written into T4 to T6 by `gls_perc.c`; T1 to T3 stay empty and are played live.
+- **Soft notes.** Each DX7 voice on T1 to T3 is softened when it loads: carriers' attack rate capped at 85 and release rate at 60, oscillator key sync on (`gls_soften_patch`). The percussion voices keep their strike and get the soft release.
 - **Chord shapes are reused.** The firmware stores chords in a 16-slot table of shapes. Voice leading favors shapes already in use, so a long session doesn't run out of slots: in tests, 400 random chords fit in 12 slots.
-- **Light on the hardware.** No heap in the audio path, no floating point, all scale tables in flash. Measured with an x86 build, so treat these as estimates: about 11 KB of code and 704 bytes of RAM. Every stack frame is under 400 bytes, against the build's 2560-byte limit. The conform pass borrows about 6 KB temporarily, in the control task only.
+- **Light on the hardware.** No heap in the audio path, no floating point, all scale tables in flash.
 
 ### 4. Flash budget, boot screen and built-in voices
 
@@ -130,7 +122,8 @@ The FM-1 application area is fixed by `sdk/Package.cs` (453,921 bytes) and fm1_o
 - **Ghostline functions are optimised for size** (`GLS_SMALL`, clang `minsize`, the per-function equivalent of the `-Oz` used for the vendor UI files; `sdk/Build.ps1` is unchanged).
 - **Only bank A of the V15 factory voices (programs 1 to 32) is built in.** It is the original compressed stream cut after voice 32 and decodes byte-identically to the first 4096 bytes of the full bank (`app/fm_factory.inc`, 2,723 bytes instead of 10,517). Programs 33 to 128 come from the user banks B to D: load GHOSTLINE FILM, NATURE and ALGO LAB there. An empty user bank falls back to bank A.
 - **The 16 factory demo projects are left out** (`GLS_FACTORY_DEMOS 0` in `app/ghostline/gls_station.h`; the recipe code stays in `app/presets.c` behind it). The preset browser and the PRESETS knob use the user projects.
-- **The boot screen** is the original one (bars, 1.2 s, skippable), titled GHOSTLINE STATION. The picture intro (`tools/ghostline/make_intro.swift`, `intro.png`) did not fit and is not compiled; it stays in the repository for a future layout with more room.
+- **The boot screen** is the ghost picture (`tools/ghostline/intro.png`, converted by `make_intro.swift` to run-length rows in `gls_intro_image.c`), with a palette fade in and out; any key skips it.
+- **Margin:** v2.1 uses 451,368 of the 453,921 bytes (2,553 left). The CI build prints the size on every run.
 
 ### 5. GHOSTLINE FILM, a 32-voice DX7 bank
 
@@ -155,40 +148,41 @@ On Ghostline firmware, the ALGO knob and quick-edit K1 also **rebalance output l
 ## Files
 
 ```
-app/ghostline/gls_core.[ch]      harmony engine: scales, chords, voice leading, lock, key detection (pure C99)
-app/ghostline/gls_station.[ch]   FM-1 layer: keyboard, knobs, lock triggers, MIDI filter, 4-track setup
-patches/screen.c.patch           hooks: toggles, keyboard, knobs, notice line, scale step edits
-patches/midi_router.c.patch      external MIDI quantize
-patches/project.c.patch          key detection + lock after project load/import
-tests/test_gls.c                 desktop tests for the engine
-app/ghostline/gls_perform.inc    v2 perform screen (included by screen.c)
-app/ghostline/gls_scope.h        oscilloscope tap on the audio output
-app/ghostline/gls_intro.[ch]     boot picture: run-length rows, palette fade
-tools/ghostline/make_intro.swift boot picture converter (writes gls_intro_image.c)
-tools/ghostline/temple_samples.c GHOSTLINE TEMPLE sample bank generator
-tests/test_intro.c               boot picture decoder tests
-tests/test_modes.c               desktop tests for Messiaen 4-7, pelog, slendro
-tools/ghostline/film_bank.c      GHOSTLINE FILM bank generator + audition renderer
-tools/ghostline/ghostline_film.syx  FILM bank (32 DX7 voices)
-tools/ghostline/ghostline_nature.syx  NATURE bank
-tools/ghostline/ghostline_algo_lab.syx  ALGO LAB bank
-tests/test_algo.c                ALGO rebalance tests (against the DX7 engine table)
+app/ghostline/gls_core.[ch]       harmony engine: scales, modes, chords, voice leading, soft notes (pure C99)
+app/ghostline/gls_station.[ch]    FM-1 layer: chord keyboard, latch, HAUNT, birds, MIDI filter, track setup
+app/ghostline/gls_perc.[ch]       percussion mode: six styles generated in key, on the hidden step clock
+app/ghostline/gls_perc_voices.c   the six DX7 percussion voices (from the FILM bank)
+app/ghostline/gls_perform.inc     perform screen (included by app/screen.c)
+app/ghostline/gls_scope.h         oscilloscope tap on the audio output
+app/ghostline/gls_intro.[ch]      boot picture: run-length rows, palette fade
+app/screen.c, midi_router.c, project.c   fm1_open files with the Ghostline hooks (marked GHOSTLINE)
+tests/test_gls.c                  engine tests (chords, lock, key detection, soft notes)
+tests/test_modes.c                Messiaen 4-7, pelog, slendro
+tests/test_algo.c                 ALGO rebalance, against the DX7 engine table
+tests/test_intro.c                boot picture decoder
+tests/test_perc.c                 percussion: every note in the mode, valid pads and lengths
+tools/ghostline/film_bank.c       FILM / NATURE / ALGO LAB bank generator + audition renderer
+tools/ghostline/*.syx             the three DX7 banks
+tools/ghostline/temple_samples.c  GHOSTLINE TEMPLE sample bank generator
+tools/ghostline/make_intro.swift  boot picture converter
 ```
 
 ## Build
 
-1. Get the matching "Source + SDK" kit for V14 from the M-VAVE workbench (open.m-vave.com/fm1-workbench), or clone `github.com/m-vave/fm1_open`.
-2. Copy `app/ghostline/` into its `app/` folder. The build compiles everything under `app/` automatically.
-3. Apply the patches from the kit root: `patch -p1 < patches/screen.c.patch` (same for the other two).
-4. Build on Windows with the JieLi toolchain 2.5.3, as the fm1_open README describes: `./sdk/Build.ps1 -FirmwareOnly -Toolchain 'C:\JL\pi32'`.
-5. Back up your projects, voices and samples, then flash through the workbench.
+Every push builds on GitHub Actions (`.github/workflows/build.yml`, Windows runner): the desktop tests run first, then the JieLi 2.5.3 toolchain is installed and checked against `sdk/manifest.json` and its SHA-256, and `sdk/Build.ps1` builds the firmware and the installer page. The artifacts are `FM1-Official-Open-Source.html` (installer with the firmware inside) and `FM1_OFFICIAL_OPEN.fwsc`. The installer page links to the source archive of the exact commit it was built from.
 
-Tests on any computer: `cc -std=c99 -Wall -Iapp/ghostline tests/test_gls.c app/ghostline/gls_core.c -o test && ./test`
+To build on your own Windows PC, follow `README.md` (JieLi toolchain 2.5.3, `./sdk/Build.ps1`). The build compiles everything under `app/`, so the Ghostline files need no extra step.
 
-## Status and things to check on the device
+Tests on any computer, for example:
 
-- The engine passes its tests on desktop. The firmware files compile cleanly against the real SDK headers, but this has **not been flashed or played on an FM-1 yet**.
-- Check that HOME + SCL and HOME + ENV don't collide with a shortcut on some page.
-- On a project that uses T4 for pitched notes, `gls_four_track_setup()` switches T4 to the 808 and clears T4's melodic steps. Run it on a fresh project. It isn't bound to a button yet: call it from an ACTIONS menu entry.
-- Key, mode and lock level reset at power-on to C minor and CHORD. Loading a project detects its key, so it won't be forced into C minor.
-- Licence: fm1_open is GPL-3.0, so a firmware you sell or distribute must ship with its full source.
+```
+cc -std=c99 -Wall -Iapp/ghostline tests/test_gls.c app/ghostline/gls_core.c -o test_gls && ./test_gls
+```
+
+The other test commands are in the workflow file.
+
+## Status
+
+- v2.1 is installed and played on an FM-1 (device FM-1_8000014, from stock V15).
+- Not yet checked with a DAW: MIDI clock sync of the percussion.
+- Licence: fm1_open is GPL-3.0, so a firmware you share must ship with its full source. This repository is that source.
