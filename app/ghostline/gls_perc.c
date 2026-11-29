@@ -14,9 +14,8 @@
 enum { BD, SD, LT, MT, HT, RIM, CLAP, COW, CYM, OH, CH };
 #define PAD(d) (1U << (d))
 
-static const char *const style_names[GLS_PERC_STYLES] = {"GAMELAN", "TAIKO", "KUKU", "TABLA", "SAMBA", "RITUEL"};
-static const uint8_t metal_voice[GLS_PERC_STYLES] = {GLS_V_SARON, GLS_V_LOG, GLS_V_KALIMBA, GLS_V_GENDER, GLS_V_KALIMBA, GLS_V_BOWL};
-static const uint8_t style_swing[GLS_PERC_STYLES] = {0, 0, 10, 0, 8, 0};
+static const char *const style_names[GLS_PERC_STYLES] = {"GAMELAN", "TAIKO", "TONNERRE", "MACHINE", "MARCHE", "RITUEL"};
+static const uint8_t metal_voice[GLS_PERC_STYLES] = {GLS_V_SARON, GLS_V_LOG, GLS_V_LOG, GLS_V_GENDER, GLS_V_SARON, GLS_V_BOWL};
 /* RITUEL is polymetric: drums cycle over 3 bars, the gong over 4, the bowls over 2. */
 static const uint8_t drum_length[GLS_PERC_STYLES] = {64, 64, 64, 64, 64, 48};
 static const uint8_t metal_length[GLS_PERC_STYLES] = {64, 64, 64, 64, 64, 32};
@@ -87,7 +86,7 @@ GLS_SMALL static void figure(unsigned at, const char *f)
             : c == 'T' ? PAD(HT) : c == 'R' ? PAD(RIM) : c == 'C' ? PAD(CLAP) : c == 'G' ? PAD(COW)
             : c == 'H' ? PAD(CH) : c == 'O' ? PAD(OH) : c == '+' ? PAD(BD) | PAD(LT)
             : c == '=' ? PAD(LT) | PAD(RIM) : c == '#' ? PAD(LT) | PAD(HT) : 0U;
-        hit(at + i, pads, strong ? 112U : 68U);
+        hit(at + i, pads, strong ? 124U : 84U);
     }
 }
 
@@ -112,26 +111,28 @@ GLS_SMALL static void drums(void)
             figure(at, last && chance(density + 2U) ? "+.r++.r+tmtmtm+T" : "+..+..+.+.r++.r.");
             if (density >= 6) figure(at, "..t...t...t...t.");
             break;
-        case 2:   /* kuku: bell, djembe, dundun, shaker */
-            figure(at, "G..g..g.G.g.g.g.");
-            figure(at, bar & 1U ? "T.rt.rTtT.rt.rtt" : "T.rt.rT.T.rt.r.t");
-            figure(at, bar & 1U ? "B.....B.B.l.l..." : "B.....B.B.......");
-            if (density >= 3) figure(at, "h.h.h.h.h.h.h.h.");
+        case 2:   /* tonnerre: thunder drums, claps on 2 and 4, crash, tom rolls */
+            figure(at, "+..+..+.+..+.L+.");
+            figure(at, "....C.......C...");
+            if (!bar) hit(at, PAD(CYM), 124);
+            if (density >= 4) figure(at, "..t...t...t...t.");
+            if (last && chance(density + 1U)) figure(at + 8U, "LLMMTT##");
             break;
-        case 3:   /* tabla, teental: 16 beats over the 4 bars */
-            for (unsigned b = 0; b < 4; ++b) {
-                static const char theka[17] = "=##==##==ttrr##=";
-                char one[2] = {theka[bar * 4U + b], 0};
-                figure(at + b * 4U, one);
-                if (chance(density)) hit(at + b * 4U + 2U, PAD(LT), 50);   /* ge, the bayan bounce */
+        case 3:   /* machine (The Residents): a straight kick under rim and clap on 5- and 7-step cycles */
+            figure(at, "B...B...B...B...");
+            for (unsigned i = 0; i < 16; ++i) {
+                if ((at + i) % 5U == 0) hit(at + i, PAD(RIM), 116);
+                if ((at + i) % 7U == 3U) hit(at + i, PAD(CLAP), 104);
             }
-            if (last && density >= 3) figure(at, ".............tmr");     /* tirakita into sam */
+            if (density >= 3) figure(at, "..g...g...g...g.");
+            if (density >= 5) figure(at, "hhhhhhhhhhhhhhhh");
             break;
-        case 4:   /* samba: surdo, tamborim, ganza, agogo */
-            figure(at, "l...B...l...B...");
-            figure(at, "r.rr.r.r.r.rr.r.");
-            figure(at, density >= 2 ? "hhhHhhhHhhhHhhhH" : "h.h.h.h.h.h.h.h.");
-            if (density >= 4) figure(at, "g..g..g...g..g..");
+        case 4:   /* marche: a military snare with rolls, bass drum, crash */
+            figure(at, "B.......B...B...");
+            figure(at, bar & 1U ? "S..sS.ssS..sSsss" : "S..sS.s.S..sS.s.");
+            if (!bar) hit(at, PAD(CYM), 120);
+            if (density >= 3) figure(at, "O.......O.......");
+            if (last && chance(density + 2U)) figure(at + 8U, "SsSsSSSS");
             break;
         default:  /* rituel: a palindrome (Messiaen's non-retrogradable rhythm) over 3 bars */
             break;
@@ -139,7 +140,7 @@ GLS_SMALL static void drums(void)
         /* Ghost notes everywhere still empty. */
         if (style < 5)
             for (unsigned i = 0; i < 16; ++i)
-                if (!cells[at + i].drums && rnd() < density * 6U) hit(at + i, style == 4 ? PAD(SD) : PAD(HT), 40);
+                if (!cells[at + i].drums && rnd() < density * 6U) hit(at + i, style == 4 ? PAD(SD) : PAD(HT), 52);
     }
     if (style == 5) {
         static const uint8_t pool[6] = {LT, MT, RIM, CLAP, LT, CYM};
@@ -168,15 +169,17 @@ GLS_SMALL static void gongs(unsigned d)
         tone(0, note_at(0, 36, 0), 112, 15);
         if (density >= 4) tone(32, note_at(d, 36, 0), 90, 15);
         break;
-    case 2:
-        if (density >= 5) tone(0, note_at(0, 36, 0), 72, 15);
+    case 2:   /* tonnerre: the root, then the chord */
+        tone(0, note_at(0, 36, 0), 124, 15);
+        tone(32, note_at(d, 36, 0), 110, 15);
         break;
-    case 3:   /* the drone: sa, then pa */
+    case 3:   /* machine: a drone on the root, then the fifth */
         tone(0, note_at(0, 36, 0), 72, 15);
         tone(32, note_at(0, 36, 4), 60, 15);
         break;
-    case 4:
-        if (density >= 6) tone(0, note_at(d, 36, 0), 64, 15);
+    case 4:   /* marche: the chord on every bar 1 and 3 */
+        tone(0, note_at(d, 36, 0), 112, 15);
+        tone(32, note_at(d, 36, 0), 96, 15);
         break;
     default:
         tone(0, note_at(0, 36, 0), 124, 15);
@@ -223,7 +226,7 @@ GLS_SMALL static void metal(unsigned d)
         }
         break;
     }
-    case 2: case 4: {   /* kalimba ostinato (kuku), cavaquinho-like stabs (samba) */
+    case 2: case 4: {   /* low ostinato (tonnerre), stabs on the chord (marche) */
         static const uint8_t kuku_pos[6] = {0, 3, 6, 8, 11, 14};
         static const uint8_t samba_pos[9] = {0, 2, 3, 5, 7, 9, 11, 12, 14};
         static const int8_t shape[6] = {0, 4, 2, 7, 4, 2};
@@ -293,7 +296,7 @@ GLS_SMALL static void generate(void)
         load_voice(GLS_T_METAL, metal_voice[style]);
         voice_loaded = metal_voice[style];
     }
-    setting(0, style_swing[style]);
+    setting(0, 0);                                   /* straight: no swing */
     drums();  commit(GLS_T_DRUMS, drum_length[style]);
     gongs(d); commit(GLS_T_GONG, 64);
     metal(d); commit(GLS_T_METAL, metal_length[style]);

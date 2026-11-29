@@ -45,6 +45,10 @@ The four knobs K1..K4 have three layers; the bars at the bottom show which one i
 
 The MIX page (mute/solo tiles) no longer opens from the perform screen: a level at 0 mutes a voice, for example to record the percussion and the voices on separate takes in Ableton.
 
+### Backdrop (v2.2)
+
+Behind the perform screen, a dim picture (the ruined tower, `tools/ghostline/art/backdrop.png`) moves and deforms with what you play, in the Ghostline colours: HAUNT makes it undulate, melt and double into violet; OISEAUX sets off amber sparks; STRUM sends a scan line down the screen; SPREAD stretches it sideways; the percussion makes it pulse on every beat; a sounding chord brightens it. It is stored at 60x60 in 4 tones (900 bytes, `gls_backdrop_image.c`, made by `tools/ghostline/make_backdrop.swift`) and never brighter than about 98/255, so the text stays readable (`tests/test_backdrop.c`). The boot picture is unchanged.
+
 ### Clock fallback (v2.2)
 
 The percussion and the arpeggiator both run on the engine's step clock. When the clock source is MIDI (HOME + GLO, K4 CLOCK; changing the clock source on that page also selects it) and no MIDI clock is arriving, they used to do nothing at all, with nothing on screen. Now PLAY and ARP switch back to the internal clock in that case and say so ("NO MIDI CLOCK: INTERNAL CLOCK"). With the DAW playing and sending clock, sync is kept. To sync again later, set K4 CLOCK back to MIDI.
@@ -57,12 +61,12 @@ PLAY starts and stops a world-percussion ensemble (`app/ghostline/gls_perc.c`). 
 |---|---|---|---|
 | GAMELAN | kendhang (low/high toms, rim) | gong ageng closes the 16-beat cycle, kenong and kempul on the chord, kethuk | SARON balungan landing on the chord; bonang anticipations and interlocking 16ths as density rises |
 | TAIKO | don / doko / ka, rolls into the cycle | big gong every 4 bars | LOG DRUM |
-| KUKU | bell, djembe, dundun, shaker (light swing) | soft gong at high density | KALIMBA ostinato |
-| TABLA | teental theka (dha dhin dhin dha), tirakita into sam | drone on sa and pa | GENDER, a slow raga-like line |
-| SAMBA | surdo, tamborim, ganza, agogo (light swing) | none | KALIMBA stabs |
+| TONNERRE (v2.2) | thunder drums (bass drum + low tom), claps on 2 and 4, crash on the first bar, tom rolls into the cycle | the root, then the chord, deep | LOG DRUM, a low ostinato |
+| MACHINE (v2.2) | The Residents: a straight kick under rim and clap on 5- and 7-step cycles that drift against the bar, cowbell, 16th hats | drone on the root and the fifth | GENDER, a slow line around the chord |
+| MARCHE (v2.2) | military snare with rolls, bass drum, crash, open hat | the chord on bars 1 and 3 | SARON stabs on the chord |
 | RITUEL | palindromes (Messiaen's non-retrogradable rhythms), 3-bar cycle against the 4-bar gong and the 2-bar bowls | gong, a strange answer | SINGINGBWL, palindromic |
 
-The gong and metal parts follow the key, the mode (pelog and slendro tuning included) and the chord you hold, and never leave the mode (`tests/test_perc.c` checks every style, mode, key, chord, density and variation). The voices come from the FILM bank, built into the firmware (`gls_perc_voices.c`). Turning a knob back gives back the same groove.
+v2.2 makes every style louder (accents 124, soft hits 84) and straight (no swing), so they hold up under the piano voices; KUKU, TABLA and SAMBA were replaced by TONNERRE, MACHINE and MARCHE (they are still in the v2.1 history). The gong and metal parts follow the key, the mode (pelog and slendro tuning included) and the chord you hold, and never leave the mode (`tests/test_perc.c` checks every style, mode, key, chord, density and variation). The voices come from the FILM bank, built into the firmware (`gls_perc_voices.c`). Turning a knob back gives back the same groove.
 
 REC does nothing: the sequencer pages, step editing and the lock's conform pass are compiled out (`GLS_SEQUENCER 0` in `gls_station.h`). The chord keyboard below is always on, so no key can play a wrong note. At the first perform frame, if the tracks are not laid out as T1..T3 DX7, T4 808, T5..T6 DX7, Ghostline sets up the bass / chords / melody / drums / gongs / metal layout (T7, T8 off).
 
@@ -189,6 +193,6 @@ The other test commands are in the workflow file.
 ## Status
 
 - v2.1 is installed and played on an FM-1 (device FM-1_8000014, from stock V15).
-- v2.2 (branch `v2.2-perc-arp`): clock fallback for PLAY and ARP, ARP on the perform screen. Not yet tried on the device.
+- v2.2 (branch `v2.2-perc-arp`): clock fallback for PLAY and ARP, ARP on the perform screen, the moving backdrop picture, three intense percussion styles. Not yet tried on the device.
 - Not yet checked with a DAW: MIDI clock sync of the percussion.
 - Licence: fm1_open is GPL-3.0, so a firmware you share must ship with its full source. This repository is that source.

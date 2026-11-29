@@ -129,7 +129,7 @@ The four bars at the bottom of the screen show which layer K1 to K4 are on. Tap 
 ### Percussion
 
 - **PLAY** starts and stops the percussion. **HOME + PLAY** stops every note.
-- Six styles: GAMELAN, TAIKO, KUKU, TABLA, SAMBA, RITUEL. RITUEL uses Messiaen-style palindromic rhythms over cycles of different lengths.
+- Six styles: GAMELAN, TAIKO, TONNERRE, MACHINE, MARCHE, RITUEL. RITUEL uses Messiaen-style palindromic rhythms over cycles of different lengths.
 - The gongs and metal follow your key, mode and chord, and never leave the mode.
 - Tempo: K3 on the PERCUSSION layer, or tap it with **HOME + SEQ**.
 
