@@ -1,3 +1,8 @@
+> **This is Ghostline Station**, a free perform firmware for the M-VAVE FM-1, built on fm1_open V14.
+> **[Install it](INSTALL.md)** · **[Online installer](https://ghostline-bit.github.io/ghostline-station/)** · **[Download](https://github.com/ghostline-bit/ghostline-station/releases/latest)** · **[How it works](GHOSTLINE.md)**
+>
+> The text below is the original fm1_open README.
+
 # FM1 Open V14
 
 English · [简体中文](README.zh-CN.md)

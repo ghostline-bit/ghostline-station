@@ -30,13 +30,13 @@ Project files do not contain the sample audio, so back up the samples separately
 
 ### 1. Download
 
-Download **`FM1-Official-Open-Source.html`** from the latest release of this repository (the **Releases** section, on the right of the GitHub page). That single file is the whole installer: it contains the firmware and the update tool.
+Skip this step if you use the online installer (step 2A). Otherwise, download **`FM1-Official-Open-Source.html`** from the [latest release](https://github.com/ghostline-bit/ghostline-station/releases/latest) of this repository (the **Releases** section, on the right of the GitHub page). That single file is the whole installer: it contains the firmware and the update tool.
 
 ### 2. Open the installer
 
 The page has to be opened from `https://` or from `localhost`, so a plain double-click may not work. Use one of these two ways.
 
-**A. Online (easiest).** If the release notes give an online link, open it in Chrome or Edge.
+**A. Online (easiest).** Open **https://ghostline-bit.github.io/ghostline-station/** in Chrome or Edge. It is the same installer, served by GitHub. Skip step 1.
 
 **B. From your computer.** Put the downloaded file in a folder, then open a terminal in that folder:
 
