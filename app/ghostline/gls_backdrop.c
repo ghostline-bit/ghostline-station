@@ -81,7 +81,7 @@ GLS_SMALL void gls_backdrop_frame(const struct gls_backdrop_in *in)
     spark = (uint16_t)rgb(150 * light >> 8, 92 * light >> 8, 16);
 }
 
-static unsigned tone(int x, int y)
+GLS_SMALL static unsigned tone(int x, int y)
 {
     x %= (int)GLS_BACKDROP_N; if (x < 0) x += GLS_BACKDROP_N;            /* wraps sideways */
     y = y < 0 ? 0 : y >= (int)GLS_BACKDROP_N ? (int)GLS_BACKDROP_N - 1 : y;
@@ -90,7 +90,7 @@ static unsigned tone(int x, int y)
 }
 
 /* Bilinear, 0..48. */
-static unsigned sample(int sx, int sy)
+GLS_SMALL static unsigned sample(int sx, int sy)
 {
     int x = sx >> 4, y = sy >> 4;
     unsigned fx = (unsigned)sx & 15U, fy = (unsigned)sy & 15U;
@@ -99,7 +99,7 @@ static unsigned sample(int sx, int sy)
     return (top * (16U - fy) + bottom * fy) >> 4;
 }
 
-uint16_t gls_backdrop_pixel(unsigned x, unsigned y)
+__attribute__((noinline)) GLS_SMALL uint16_t gls_backdrop_pixel(unsigned x, unsigned y)
 {
     if (x >= GLS_BACKDROP_SIZE || y >= GLS_BACKDROP_SIZE) return 0;
     if (spark_thr && y < 160U) {
