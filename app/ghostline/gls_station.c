@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception */
 #include "gls_station.h"
+#include "gls_perc.h"
 #include "instrument.h"
 #include "fm1.h"
 #include <stdlib.h>
@@ -35,6 +36,7 @@ static uint8_t harp_held[GLS_HARP_NOTES], harp_count;
 static struct gls_strum chord_strum, harp_strum;
 static uint32_t on_bits[GLS_PITCHED][4];        /* which notes we have turned on */
 static char last_name[12];
+static unsigned last_degree;                   /* chord the percussion follows */
 /* Birds: Messiaen-style ornaments on the melody track (K2). */
 static unsigned birds;
 static struct { uint8_t note[12], n, i, cur; uint16_t step; uint32_t start; } bird;
@@ -67,7 +69,9 @@ GLS_SMALL static void apply_tuning(void)
 {
     unsigned gamelan = gls_mode_gamelan(st.mode);
     if (!gamelan && !tuned) return;
-    for (unsigned t = 0; t < GLS_PITCHED; ++t) {
+    static const uint8_t tracks[5] = {GLS_T_BASS, GLS_T_CHORDS, GLS_T_MELODY, GLS_T_GONG, GLS_T_METAL};
+    for (unsigned i = 0; i < 5; ++i) {
+        unsigned t = tracks[i];
         struct groove_tuning table;
         groove_tuning_get(t, &table);
         for (unsigned pc = 0; pc < 12; ++pc)
@@ -201,6 +205,7 @@ GLS_SMALL static int play_chord(unsigned degree, unsigned mods, uint32_t now)
         bass_note = next.bass;
     }
     sounding = next;
+    last_degree = degree;
     gls_chord_name(&st, degree, mods, last_name);
     return 1;
 }
@@ -287,6 +292,7 @@ unsigned gls_birds_level(void) { return birds; }
 unsigned gls_strum_level(void) { return strum_ms; }
 unsigned gls_spread_level(void) { return st.spread; }
 const char *gls_chord_text(void) { return last_name; }
+unsigned gls_chord_degree(void) { return last_degree; }
 unsigned gls_chord_sounding(void) { return sounding.count != 0 || chord_strum.count != 0; }
 
 /* ---- Keyboard poll --------------------------------------------------------- */
@@ -610,31 +616,32 @@ GLS_SMALL int gls_voice_turn(int delta)
 
 GLS_SMALL int gls_four_track_setup(void)
 {
-    static const uint8_t source[4] = {GROOVE_DX7, GROOVE_DX7, GROOVE_DX7, GROOVE_808};
-    static const uint8_t length[4] = {64, 64, 64, 16};   /* 4 bars of 16ths; drums loop 1 bar */
-    static const uint8_t reverb[4] = {2, 9, 12, 4};      /* dense reverb on chords/melody, dry bass */
+    static const uint8_t source[6] = {GROOVE_DX7, GROOVE_DX7, GROOVE_DX7, GROOVE_808, GROOVE_DX7, GROOVE_DX7};
+    static const uint8_t reverb[6] = {2, 9, 12, 4, 10, 8};   /* dense reverb on chords/melody/gongs, dry bass */
     int r;
     if (!gls_keys_release_all()) return -1;
-    for (unsigned t = 4; t < GROOVE_TRACKS; ++t) {
+    for (unsigned t = 6; t < GROOVE_TRACKS; ++t) {
         int role = (int)groove_track_role(t);
         if (role != GROOVE_TRACK_OFF && (r = groove_settings_track(t, 0, GROOVE_TRACK_OFF - role))) return r;
     }
-    for (unsigned t = 0; t < 4; ++t) {
+    for (unsigned t = 0; t < 6; ++t) {
         int role = (int)groove_track_role(t);
         if (role != GROOVE_TRACK_NORMAL && (r = groove_settings_track(t, 0, GROOVE_TRACK_NORMAL - role))) return r;
         if (groove_source_type(t) != source[t] && (r = groove_source_set(t, source[t]))) return r;
-        groove_sequence_length_set(t, length[t]);
         send_set(t, reverb[t]);
     }
     groove_mono_set(GLS_T_BASS, 1);
     groove_mono_set(GLS_T_CHORDS, 0);
     groove_mono_set(GLS_T_MELODY, 0);
+    groove_mono_set(GLS_T_GONG, 0);
+    groove_mono_set(GLS_T_METAL, 0);
     /* Ondes Martenot feel on the melody: delayed sine vibrato, about 5 Hz. */
     fm_set(GLS_T_MELODY, DX_LFO_WAVE, 4);
     fm_set(GLS_T_MELODY, DX_LFO_SPEED, 34);
     fm_set(GLS_T_MELODY, DX_LFO_DELAY, 35);
     fm_set(GLS_T_MELODY, DX_LFO_PMD, 7);
     fm_set(GLS_T_MELODY, DX_LFO_PMS, 3);
-    return 0;
+    apply_tuning();
+    return gls_perc_setup();
 }
 

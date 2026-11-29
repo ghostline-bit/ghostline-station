@@ -8,24 +8,31 @@
  *    72..184  oscilloscope  -- or, for 1.4 s after a change, that value large
  *             (the DX7 algorithm diagram for ALGO and voice changes)
  *   188..208  ALG nn  voice name             (or a system notice)
- *   214..239  HAUNT  BIRDS  STRUM  SPREAD bars
+ *   214..239  four bars: what K1..K4 hold on the current layer
+ *
+ * Layers (v2.1): SON (HAUNT, OISEAUX, STRUM, SPREAD); GLO opens NIVEAUX
+ * (bass, chords, melody, percussion levels); SEQ opens PERCUSSION (style,
+ * density, tempo, variation). PLAY starts and stops the percussion.
  *
  * Every field has its own damage signature, so a still screen costs nothing
  * and the scope only repaints its own bands. */
 
-enum { BIG_NONE, BIG_MODE, BIG_KEY, BIG_VOICE, BIG_ALGO, BIG_HAUNT, BIG_BIRDS, BIG_STRUM, BIG_SPREAD, BIG_OCTAVE };
+enum { BIG_NONE, BIG_MODE, BIG_KEY, BIG_VOICE, BIG_ALGO, BIG_HAUNT, BIG_BIRDS, BIG_STRUM, BIG_SPREAD, BIG_OCTAVE,
+       BIG_LAYER, BIG_PLAY, BIG_STYLE, BIG_DENSITY, BIG_TEMPO, BIG_VARIATION, BIG_LEVEL };
 enum { SCOPE_W = 120, SCOPE_TOP = 72, SCOPE_H = 112, SCOPE_MID = SCOPE_TOP + SCOPE_H / 2 };
 #define GHOST 0x57f0   /* the green of the ghost */
 #define VIOLET 0xb2bf
 
 struct perform_frame {
     uint8_t mode, key, haunt, birds, strum, spread, program, alg, sounding;
+    uint8_t layer, style, density, variation, playing, level[4];
+    uint16_t tempo;
     int8_t octave;
     char name[11], chord[12];
 };
 static struct perform_frame perf, perf_seen;
 static int8_t frame_scope[SCOPE_W];
-static unsigned big_kind, perf_primed;
+static unsigned big_kind, big_level, perf_primed;
 static uint32_t big_until;
 
 /* Note names keep their flats: "Eb" draws E and a flat sign (glyph 1),
@@ -55,6 +62,12 @@ static __attribute__((noinline)) void perform_capture(void)
     perf.strum = (uint8_t)gls_strum_level(); perf.spread = (uint8_t)gls_spread_level();
     perf.octave = (int8_t)octave;
     perf.sounding = (uint8_t)gls_chord_sounding();
+    perf.layer = (uint8_t)perf_layer;
+    perf.style = (uint8_t)gls_perc_style(); perf.density = (uint8_t)gls_perc_density();
+    perf.variation = (uint8_t)gls_perc_variation();
+    perf.playing = frame_views[GLS_T_DRUMS].playing != 0;
+    perf.tempo = frame_views[GLS_T_DRUMS].tempo;
+    for (unsigned i = 0; i < 4; ++i) perf.level[i] = frame_views[i].volume;
     flats(perf.chord, gls_chord_text(), sizeof perf.chord);
     perf.program = frame_views[GLS_T_CHORDS].program;
     perf.alg = frame_patch[134] & 31U;
@@ -72,7 +85,15 @@ static __attribute__((noinline)) void perform_capture(void)
             : perf.birds != perf_seen.birds ? BIG_BIRDS
             : perf.strum != perf_seen.strum ? BIG_STRUM
             : perf.spread != perf_seen.spread ? BIG_SPREAD
-            : perf.octave != perf_seen.octave ? BIG_OCTAVE : BIG_NONE;
+            : perf.octave != perf_seen.octave ? BIG_OCTAVE
+            : perf.layer != perf_seen.layer ? BIG_LAYER
+            : perf.playing != perf_seen.playing ? BIG_PLAY
+            : perf.style != perf_seen.style ? BIG_STYLE
+            : perf.density != perf_seen.density ? BIG_DENSITY
+            : perf.tempo != perf_seen.tempo && !frame_views[GLS_T_DRUMS].clock_mode ? BIG_TEMPO
+            : perf.variation != perf_seen.variation ? BIG_VARIATION : BIG_NONE;
+        for (unsigned i = 0; !kind && i < 4; ++i)
+            if (perf.level[i] != perf_seen.level[i]) { kind = BIG_LEVEL; big_level = i; }
         if (kind) { big_kind = kind; big_until = frame_time + (kind == BIG_VOICE || kind == BIG_ALGO ? 2200U : 1400U); }
     }
     perf_seen = perf; perf_primed = 1;
@@ -94,6 +115,8 @@ static void percent(char out[12], unsigned value, unsigned max)
 static void big_value(unsigned kind, char label[16], char value[12], unsigned *level)
 {
     static const char *const spreads[3] = {"CLOSE", "OPEN", "WIDE"};
+    static const char *const layers[3] = {"SON", "NIVEAUX", "PERCUSSION"};
+    static const char *const voices[4] = {"BASSE", "ACCORDS", "MELODIE", "PERCU"};
     *level = 255U;
     value[0] = 0;
     switch (kind) {
@@ -103,6 +126,13 @@ static void big_value(unsigned kind, char label[16], char value[12], unsigned *l
     case BIG_BIRDS:  strcpy(label, "OISEAUX"); percent(value, perf.birds, GLS_BIRDS_MAX); *level = perf.birds * 255U / GLS_BIRDS_MAX; break;
     case BIG_STRUM:  strcpy(label, "STRUM MS"); decimal(value, perf.strum, 1); *level = perf.strum * 255U / 150U; break;
     case BIG_SPREAD: strcpy(label, "SPREAD"); strcpy(value, spreads[perf.spread % 3U]); break;
+    case BIG_LAYER:  strcpy(label, "PAGE"); strcpy(value, layers[perf.layer % 3U]); break;
+    case BIG_PLAY:   strcpy(label, perf.playing ? "PERCUSSION PLAY" : "PERCUSSION STOP"); strcpy(value, gls_perc_style_name(perf.style)); break;
+    case BIG_STYLE:  strcpy(label, "STYLE"); strcpy(value, gls_perc_style_name(perf.style)); break;
+    case BIG_DENSITY: strcpy(label, "DENSITE"); percent(value, perf.density, GLS_PERC_DENSITY_MAX); *level = perf.density * 255U / GLS_PERC_DENSITY_MAX; break;
+    case BIG_TEMPO:  strcpy(label, "TEMPO BPM"); decimal(value, perf.tempo, 1); break;
+    case BIG_VARIATION: strcpy(label, "VARIANTE"); decimal(value, perf.variation + 1, 1); break;
+    case BIG_LEVEL:  strcpy(label, voices[big_level & 3U]); percent(value, perf.level[big_level & 3U], 127); *level = perf.level[big_level & 3U] * 255U / 127U; break;
     default:         strcpy(label, "OCTAVE"); decimal(value, perf.octave, 1); if (perf.octave > 0) { memmove(value + 1, value, 11); value[0] = '+'; } break;
     }
 }
@@ -141,13 +171,14 @@ static __attribute__((noinline)) void perform_draw(void)
         char label[16], value[12];
         unsigned level;
         big_value(big_kind, label, value, &level);
-        sig = signature(big_kind | (level << 8) | 0x42000000U, value, (unsigned)strlen(value));
+        sig = signature(big_kind | (big_level << 5) | (level << 8) | 0x42000000U, value, (unsigned)strlen(value));
         if (cache->middle_cache != sig) {
             cache->middle_cache = sig;
             paint_fill(0, SCOPE_TOP, 240, SCOPE_H + 2, BACK);
             centred(SCOPE_TOP + 10, label, 2, DIM);
             unsigned n = (unsigned)strlen(value);
-            centred(SCOPE_TOP + 40, value, n > 10 ? 2 : n > 8 ? 3 : 4, big_kind == BIG_HAUNT ? VIOLET : big_kind == BIG_BIRDS ? GHOST : TEXT);
+            centred(SCOPE_TOP + 40, value, n > 10 ? 2 : n > 8 ? 3 : 4, big_kind == BIG_HAUNT ? VIOLET : big_kind == BIG_BIRDS ? GHOST
+                : big_kind >= BIG_PLAY && big_kind <= BIG_VARIATION ? AMBER : TEXT);
             if (level != 255U) {
                 paint_fill(20, SCOPE_TOP + 86, 200, 8, PANEL);
                 paint_fill(20, SCOPE_TOP + 86, level * 200U / 255U, 8, big_kind == BIG_HAUNT ? VIOLET : GHOST);
@@ -175,7 +206,7 @@ static __attribute__((noinline)) void perform_draw(void)
     }
     /* Voice line, or a system notice. */
     sig = notice ? signature(0x44000000U, notice, (unsigned)strlen(notice))
-                 : signature(perf.alg | (perf.program << 5), perf.name, 10);
+                 : signature(perf.alg | (perf.program << 5) | ((uint32_t)perf.playing << 12) | ((uint32_t)perf.tempo << 13), perf.name, 10);
     if (cache->hint_cache != sig) {
         cache->hint_cache = sig;
         paint_fill(0, 188, 240, 22, BACK);
@@ -184,20 +215,38 @@ static __attribute__((noinline)) void perform_draw(void)
             text(8, 190, "ALG", 1, DIM, BACK);
             number(8, 199, perf.alg + 1, 2, 1, ACCENT, BACK);
             number(206, 190, perf.program + 1, 3, 1, DIM, BACK);
+            if (perf.playing) {
+                char bpm[12];
+                decimal(bpm, perf.tempo, 1);
+                strcat(bpm, " BPM");
+                text(236U - 6U * (unsigned)strlen(bpm), 200, bpm, 1, GHOST, BACK);
+            }
             text(40, 192, perf.name, 2, TEXT, BACK);
         }
     }
     /* Four bars: what K1..K4 hold. */
-    static const char *const labels[4] = {"HAUNT", "OISEAUX", "STRUM", "SPREAD"};
-    const unsigned levels[4] = {perf.haunt * 52U / GLS_HAUNT_MAX, perf.birds * 52U / GLS_BIRDS_MAX,
-                                perf.strum * 52U / 150U, perf.spread * 26U};
+    static const char *const labels[3][4] = {{"HAUNT", "OISEAUX", "STRUM", "SPREAD"},
+        {"BASSE", "ACCORDS", "MELODIE", "PERCU"}, {"STYLE", "DENSITE", "TEMPO", "VARIANTE"}};
+    unsigned levels[4];
+    if (perf.layer == LAYER_LEVELS)
+        for (unsigned i = 0; i < 4; ++i) levels[i] = perf.level[i] * 52U / 127U;
+    else if (perf.layer == LAYER_PERC) {
+        unsigned t = perf.tempo < 40 ? 0U : perf.tempo > 200 ? 160U : perf.tempo - 40U;
+        levels[0] = perf.style * 52U / (GLS_PERC_STYLES - 1U); levels[1] = perf.density * 52U / GLS_PERC_DENSITY_MAX;
+        levels[2] = t * 52U / 160U; levels[3] = perf.variation * 52U / (GLS_PERC_VARIATIONS - 1U);
+    } else {
+        levels[0] = perf.haunt * 52U / GLS_HAUNT_MAX; levels[1] = perf.birds * 52U / GLS_BIRDS_MAX;
+        levels[2] = perf.strum * 52U / 150U; levels[3] = perf.spread * 26U;
+    }
     for (unsigned col = 0; col < 4; ++col) {
-        if (cache->foot_cache[col] == levels[col]) continue;
-        cache->foot_cache[col] = levels[col];
+        uint32_t sig = levels[col] | (perf.layer << 8);
+        if (cache->foot_cache[col] == sig) continue;
+        cache->foot_cache[col] = sig;
         unsigned x = 6 + 59 * col;
         paint_fill(x, 214, 54, 26, BACK);
-        text(x, 216, labels[col], 1, DIM, BACK);
+        text(x, 216, labels[perf.layer % 3U][col], 1, perf.layer ? TEXT : DIM, BACK);
         paint_fill(x, 228, 52, 6, PANEL);
-        if (levels[col]) paint_fill(x, 228, levels[col], 6, col == 0 ? VIOLET : col == 1 ? GHOST : colors[col]);
+        if (levels[col]) paint_fill(x, 228, levels[col], 6, perf.layer == LAYER_PERC ? AMBER
+            : perf.layer == LAYER_LEVELS ? colors[col] : col == 0 ? VIOLET : col == 1 ? GHOST : colors[col]);
     }
 }

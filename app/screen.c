@@ -5,6 +5,7 @@
 #include "fm1_engine_control.h"
 #include "ghostline/gls_station.h"
 #include "ghostline/gls_scope.h"
+#include "ghostline/gls_perc.h"
 #include "ghostline/gls_intro.h"
 #include <string.h>
 enum {
@@ -185,6 +186,9 @@ static uint32_t notice_until;
 static char master_notice[24];
 /* GHOSTLINE STATION: notice text and K1..K4 taken from the page in keyboard mode. */
 static int16_t gls_knob[4];
+/* Perform-screen knob layer (gls_perform.inc). */
+enum { LAYER_SOUND, LAYER_LEVELS, LAYER_PERC };
+static unsigned perf_layer;
 static unsigned step_first(const struct groove_view *v)
 {
     return ((step_follow && v->playing ? v->play_step : cursor) % v->sequence_length) & ~15U;
@@ -1251,9 +1255,10 @@ static void leds(const struct groove_view *v, unsigned visible)
         | ((visible == OVERVIEW) << HOME) | ((visible == EFFECTS) << FX)
         | ((groove_arp_enabled(track) != 0) << ARP)
         | ((visible == FM_EDIT && (fm_group == 4 || fm_group == 5)) << SCL)
-        | ((visible == STEPS || visible == ACTIONS || visible == STEP_EDIT || visible == RHYTHM) << SEQ)
+        | ((visible == STEPS || visible == ACTIONS || visible == STEP_EDIT || visible == RHYTHM ||
+            (visible == OVERVIEW && perf_layer == LAYER_PERC)) << SEQ)
         | ((writing != 0) << REC)
-        | ((v->playing != 0) << PLAY) | ((visible == MIX) << GLO)
+        | ((v->playing != 0) << PLAY) | ((visible == MIX || (visible == OVERVIEW && perf_layer == LAYER_LEVELS)) << GLO)
         | ((visible == FM_EDIT || visible == TONE_EDIT || visible == FM_QUICK || visible == STEP_EDIT) << EDIT)
         | ((visible == FM_ENV) << ENV) | ((visible == FM_LFO) << LFO)
         | ((visible == PROJECT || visible == SOURCE || (visible == ACTIONS && action_confirm)) << SAVE);
@@ -1934,8 +1939,18 @@ static int apply_controls(const struct fm1_controls *controls, uint32_t now,
         }
     }
 #else
-    /* GHOSTLINE v2: no sequencer. REC, PLAY and SEQ (alone) do nothing. */
-    pressed &= ~(BUTTON(REC) | BUTTON(PLAY));
+    /* GHOSTLINE v2: no sequencer. On the perform screen GLO opens the levels
+     * layer, SEQ the percussion layer (tap again: back to the sound layer),
+     * and PLAY starts / stops the percussion. REC does nothing. */
+    if (page == OVERVIEW && !(controls->buttons & BUTTON(HOME))) {
+        if (pressed & BUTTON(GLO)) perf_layer = perf_layer == LAYER_LEVELS ? LAYER_SOUND : LAYER_LEVELS;
+        if (pressed & BUTTON(SEQ)) perf_layer = perf_layer == LAYER_PERC ? LAYER_SOUND : LAYER_PERC;
+        if ((pressed & BUTTON(PLAY)) && !post((uint8_t)gls_perc_play(), 0, 0, 1)) return 0;
+        pressed &= ~(BUTTON(GLO) | BUTTON(SEQ) | BUTTON(PLAY));
+    }
+    if (page != OVERVIEW) perf_layer = LAYER_SOUND;
+    pressed &= ~BUTTON(REC);
+    if (!(controls->buttons & BUTTON(HOME))) pressed &= ~BUTTON(PLAY);
 #endif
     /* Emergency stop has the same meaning in every modal page. */
     if ((controls->buttons & (BUTTON(HOME) | BUTTON(PLAY))) ==
@@ -2636,7 +2651,13 @@ void groove_screen_control(void)
      * PRESETS voice of the chords + melody, K1 HAUNT, K2 BIRDS, K3 STRUM,
      * K4 SPREAD. Held HOME / GLO keep their original knob layers. */
     if (page == OVERVIEW && !boot_active && !(controls.buttons & (BUTTON(HOME) | BUTTON(GLO))) && !glo_down) {
-        for (unsigned i = 0; i < 4; ++i) { gls_knob[i] += controls.encoders[2 + i]; controls.encoders[2 + i] = 0; }
+        for (unsigned i = 0; i < 4; ++i) {
+            int d = controls.encoders[2 + i];
+            if (perf_layer == LAYER_LEVELS) gls_level_turn(i, d);
+            else if (perf_layer == LAYER_PERC) gls_perc_knob(i, d);
+            else gls_knob[i] += d;
+            controls.encoders[2 + i] = 0;
+        }
         if (controls.encoders[1]) {
             int d = fm_encoder_delta(1, controls.encoders[1]);
             (void)gls_algo_turn(GLS_T_CHORDS, d);
@@ -2695,9 +2716,13 @@ void groove_screen_control(void)
     if (!boot_active && page == OVERVIEW && !layout_checked) {
         layout_checked = 1;
         if (groove_source_type(GLS_T_BASS) != GROOVE_DX7 || groove_source_type(GLS_T_CHORDS) != GROOVE_DX7 ||
-            groove_source_type(GLS_T_MELODY) != GROOVE_DX7)
+            groove_source_type(GLS_T_MELODY) != GROOVE_DX7 || groove_source_type(GLS_T_DRUMS) != GROOVE_808 ||
+            groove_track_role(GLS_T_GONG) != GROOVE_TRACK_NORMAL || groove_source_type(GLS_T_GONG) != GROOVE_DX7 ||
+            groove_track_role(GLS_T_METAL) != GROOVE_TRACK_NORMAL || groove_source_type(GLS_T_METAL) != GROOVE_DX7)
             (void)gls_four_track_setup();
+        else (void)gls_perc_setup();
     }
+    gls_perc_tick();
     struct fm1_ble_status ble = {0};
     fm1_ble_get_status(&ble);
     unsigned stage = ble.state | (ble.pending << 8);

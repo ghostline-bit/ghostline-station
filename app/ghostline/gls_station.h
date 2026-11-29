@@ -9,8 +9,10 @@
  *      T1 BASS    DX7 mono  : chord roots, low, Wendy Carlos territory
  *      T2 CHORDS  DX7 poly  : defines the harmony for the other tracks
  *      T3 MELODY  DX7 poly  : scale melodies and the Omnichord harp
- *      T4 PERC    808       : drums, tribal, gongs (unpitched, not locked)
- *      T5..T8     OFF       : engines released, CPU and voices go to T1..T4
+ *      T4 DRUMS   808       : percussion mode drums (gls_perc.h)
+ *      T5 GONG    DX7       : percussion mode gongs, in key
+ *      T6 METAL   DX7       : percussion mode saron / kalimba / bowls, in key
+ *      T7..T8     OFF       : engines released, CPU and voices go to T1..T6
  *
  * The playback engine is a closed SDK library, so the lock works on every
  * way a note can enter the sequencer: panel keys, step recording, knob step
@@ -90,6 +92,7 @@ unsigned gls_strum_level(void);                /* ms */
 unsigned gls_spread_level(void);               /* 0 close, 1 open, 2 wide */
 const char *gls_chord_text(void);              /* last chord symbol, "" before the first */
 unsigned gls_chord_sounding(void);
+unsigned gls_chord_degree(void);              /* degree 0..6 of the last chord */
 
 /* ---- Key, mode and layout ------------------------------------------------ */
 void gls_set_key(unsigned key, unsigned mode);

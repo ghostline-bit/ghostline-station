@@ -30,7 +30,34 @@ Turn any control and its value fills the centre of the screen for 1.4 s; ALGO an
 | HOME | Project list (HOME again returns); HOME + PLAY still stops every note |
 | EDIT, FX, ENV, LFO, SCL | The original DX7 and effect editors, on the chords track |
 
-REC, PLAY and SEQ do nothing: the sequencer pages, step editing and the lock's conform pass are compiled out (`GLS_SEQUENCER 0` in `gls_station.h`). The chord keyboard below is always on, so no key can play a wrong note. At the first perform frame, if tracks 1 to 3 are not DX7, Ghostline sets up the bass / chords / melody / drums layout.
+### Layers (v2.1)
+
+The four knobs K1..K4 have three layers; the bars at the bottom show which one is active.
+
+| Button | Layer | K1 | K2 | K3 | K4 |
+|---|---|---|---|---|---|
+| (default) | SON | HAUNT | OISEAUX | STRUM | SPREAD |
+| GLO (tap again to go back) | NIVEAUX | bass level (T1) | chords level (T2) | melody level (T3) | percussion level (T4..T6) |
+| SEQ (tap again to go back) | PERCUSSION | style | density | tempo | variation |
+
+The MIX page (mute/solo tiles) no longer opens from the perform screen: a level at 0 mutes a voice, for example to record the percussion and the voices on separate takes in Ableton.
+
+### Percussion mode (v2.1)
+
+PLAY starts and stops a world-percussion ensemble (`app/ghostline/gls_perc.c`). There is no step editor: the patterns are generated from the style and the variation, and only the engine's hidden step clock plays them. They keep the device tempo (K3 on the percussion layer, or HOME + SEQ to tap), or the MIDI clock from Ableton when the clock source is set to MIDI.
+
+| Style | Drums (T4, 808) | Gongs (T5, DX7 GONG AGENG) | Metal (T6, DX7) |
+|---|---|---|---|
+| GAMELAN | kendhang (low/high toms, rim) | gong ageng closes the 16-beat cycle, kenong and kempul on the chord, kethuk | SARON balungan landing on the chord; bonang anticipations and interlocking 16ths as density rises |
+| TAIKO | don / doko / ka, rolls into the cycle | big gong every 4 bars | LOG DRUM |
+| KUKU | bell, djembe, dundun, shaker (light swing) | soft gong at high density | KALIMBA ostinato |
+| TABLA | teental theka (dha dhin dhin dha), tirakita into sam | drone on sa and pa | GENDER, a slow raga-like line |
+| SAMBA | surdo, tamborim, ganza, agogo (light swing) | none | KALIMBA stabs |
+| RITUEL | palindromes (Messiaen's non-retrogradable rhythms), 3-bar cycle against the 4-bar gong and the 2-bar bowls | gong, a strange answer | SINGINGBWL, palindromic |
+
+The gong and metal parts follow the key, the mode (pelog and slendro tuning included) and the chord you hold, and never leave the mode (`tests/test_perc.c` checks every style, mode, key, chord, density and variation). The voices come from the FILM bank, built into the firmware (`gls_perc_voices.c`). Turning a knob back gives back the same groove.
+
+REC does nothing: the sequencer pages, step editing and the lock's conform pass are compiled out (`GLS_SEQUENCER 0` in `gls_station.h`). The chord keyboard below is always on, so no key can play a wrong note. At the first perform frame, if the tracks are not laid out as T1..T3 DX7, T4 808, T5..T6 DX7, Ghostline sets up the bass / chords / melody / drums / gongs / metal layout (T7, T8 off).
 
 The sampler bank for v2, **GHOSTLINE TEMPLE**, is synthesized by `tools/ghostline/temple_samples.c` (GONG AGENG, KEMPUL, SARON, BONANG, TEMPLE BOWL, TAIKO, DJEMBE, LOG DRUM; 14.7 s). Load the WAVs in the workbench (Projects & sounds, 8-slot sample bank).
 
